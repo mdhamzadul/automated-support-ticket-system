@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const pendingCountEl = document.getElementById('pendingTicketsCount');
   const processTasksCountEl = document.getElementById('processTasksCount');
   const resolvedCountEl = document.getElementById('resolvedTicketsCount');
+  const closedCountEl = document.getElementById('closedTicketsCount');
   const avgRatingEl = document.getElementById('avgRating');
   const reviewCountNotice = document.getElementById('reviewCountNotice');
 
@@ -23,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const cardPending = document.getElementById('cardPending');
   const cardProcess = document.getElementById('cardProcess');
   const cardResolved = document.getElementById('cardResolved');
+  const cardClosed = document.getElementById('cardClosed');
 
   // Modal Elements
   const ticketModal = document.getElementById('ticketModal');
@@ -106,6 +108,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (cardClosed) {
+    cardClosed.addEventListener('click', () => {
+      switchTab('ticketsTab');
+      statusFilter.value = 'Closed';
+      renderTickets();
+    });
+  }
+
   // Filter & Search events
   ticketSearch.addEventListener('input', renderTickets);
   statusFilter.addEventListener('change', renderTickets);
@@ -167,6 +177,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const processCount = tickets.filter(t => t.status === 'In Progress').length;
     // Resolved tasks
     const resolvedCount = tickets.filter(t => t.status === 'Resolved').length;
+    // Closed / Finished tasks
+    const closedCount = tickets.filter(t => t.status === 'Closed').length;
 
     const ratedTickets = tickets.filter(t => t.feedback && t.feedback.rating);
     const avg = ratedTickets.length 
@@ -176,6 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (pendingCountEl) pendingCountEl.textContent = pendingCount;
     if (processTasksCountEl) processTasksCountEl.textContent = processCount;
     if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
+    if (closedCountEl) closedCountEl.textContent = closedCount;
     if (avgRatingEl) avgRatingEl.textContent = `${avg} ★`;
     if (reviewCountNotice) reviewCountNotice.textContent = `(${ratedTickets.length} verified review${ratedTickets.length === 1 ? '' : 's'})`;
   }
