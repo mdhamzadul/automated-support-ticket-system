@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard - Automated Support Ticket System</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span style="font-size: 24px;">🎫</span>
+      <strong id="brandTitle">Support Desk</strong>
+      <span class="brand-badge admin">Admin Portal</span>
+    </div>
+    <div class="topbar-right">
+      <div class="user-profile">
+        <div class="user-avatar" style="background:#fee2e2; color:#991b1b;">AD</div>
+        <div class="user-info">
+          <span class="user-name">Administrator</span>
+          <span class="user-role">Super Admin</span>
+        </div>
+      </div>
+      <button class="btn-logout" id="logoutBtn">Log Out</button>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="dashboard-container">
+    <!-- Header -->
+    <div class="page-header">
+      <div>
+        <h1>Admin Operations Dashboard</h1>
+        <p>Oversee all incoming support tickets, monitor performance, and configure system rules.</p>
+      </div>
+      <div>
+        <button class="btn-primary" id="refreshBtn">🔄 Refresh Data</button>
+      </div>
+    </div>
+
+    <!-- Quick Stats Grid -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon blue">📋</div>
+        <div class="stat-details">
+          <div class="stat-number" id="totalTicketsCount">0</div>
+          <div class="stat-label">Total Tickets</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon orange">⏳</div>
+        <div class="stat-details">
+          <div class="stat-number" id="openTicketsCount">0</div>
+          <div class="stat-label">Pending / Open</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon blue">⚡</div>
+        <div class="stat-details">
+          <div class="stat-number" id="inProgressTicketsCount">0</div>
+          <div class="stat-label">In Progress</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon green">✅</div>
+        <div class="stat-details">
+          <div class="stat-number" id="resolvedTicketsCount">0</div>
+          <div class="stat-label">Resolved</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon purple">⭐</div>
+        <div class="stat-details">
+          <div class="stat-number" id="avgRating">0.0</div>
+          <div class="stat-label">Avg User Feedback</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <div class="tabs-nav">
+      <button class="tab-btn active" data-tab="ticketsTab">Ticket Management</button>
+      <button class="tab-btn" data-tab="settingsTab">System Settings</button>
+      <button class="tab-btn" data-tab="membersTab">Members & Teams</button>
+    </div>
+
+    <!-- Tab 1: Ticket Management -->
+    <section id="ticketsTab" class="tab-pane active">
+      <div class="content-card">
+        <div class="card-header-bar">
+          <h2>All Support Tickets</h2>
+          <div class="filters-bar">
+            <input type="text" id="ticketSearch" class="search-input" placeholder="Search ticket, member...">
+            <select id="statusFilter" class="filter-select">
+              <option value="ALL">All Statuses</option>
+              <option value="Open">Open</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Resolved">Resolved</option>
+              <option value="Closed">Closed</option>
+            </select>
+            <select id="priorityFilter" class="filter-select">
+              <option value="ALL">All Priorities</option>
+              <option value="Urgent">Urgent</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Subject & Description</th>
+                <th>Requester</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Feedback</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ticketsTableBody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: System Settings -->
+    <section id="settingsTab" class="tab-pane">
+      <div class="settings-grid">
+        <div class="settings-card">
+          <h3>General System Configuration</h3>
+          <form id="settingsForm">
+            <div class="form-group">
+              <label for="settingSystemName">System Portal Name</label>
+              <input type="text" id="settingSystemName" required>
+            </div>
+            <div class="form-group">
+              <label for="settingSupportEmail">Central Support Email</label>
+              <input type="email" id="settingSupportEmail" required>
+            </div>
+            <div class="switch-group">
+              <div>
+                <div class="switch-label-title">Auto-Assignment Engine</div>
+                <div class="switch-label-desc">Automatically route incoming tickets to available specialists</div>
+              </div>
+              <input type="checkbox" id="settingAutoAssign" style="width:20px; height:20px;">
+            </div>
+            <div class="switch-group">
+              <div>
+                <div class="switch-label-title">Email Notifications</div>
+                <div class="switch-label-desc">Send automated email alerts on status changes</div>
+              </div>
+              <input type="checkbox" id="settingNotifications" style="width:20px; height:20px;">
+            </div>
+            <div class="switch-group">
+              <div>
+                <div class="switch-label-title">Member Self-Registration</div>
+                <div class="switch-label-desc">Allow employees and members to register new accounts</div>
+              </div>
+              <input type="checkbox" id="settingAllowReg" style="width:20px; height:20px;">
+            </div>
+            <button type="submit" class="btn-primary" style="margin-top: 15px;">Save System Settings</button>
+          </form>
+        </div>
+
+        <div class="settings-card">
+          <h3>SLA (Service Level Agreement) Targets</h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+            Target resolution windows based on priority level:
+          </p>
+          <div class="form-group">
+            <label>Urgent / High Priority Max Response (Hours)</label>
+            <input type="number" id="settingSlaHigh" min="1" max="72" value="4">
+          </div>
+          <div class="form-group">
+            <label>Medium Priority Max Response (Hours)</label>
+            <input type="number" id="settingSlaMed" min="1" max="168" value="24">
+          </div>
+          <div class="form-group">
+            <label>Low Priority Max Response (Hours)</label>
+            <input type="number" id="settingSlaLow" min="1" max="336" value="48">
+          </div>
+          <div class="feedback-box" style="margin-top:20px;">
+            <strong>System Health:</strong> Automated SLA monitoring is active and operating normally.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Members Directory -->
+    <section id="membersTab" class="tab-pane">
+      <div class="content-card">
+        <div class="card-header-bar">
+          <h2>Registered Members & Teams</h2>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Member Name</th>
+                <th>Email Address</th>
+                <th>Role</th>
+                <th>Tickets Submitted</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="membersTableBody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Ticket Detail & Edit Modal -->
+  <div class="modal-overlay" id="ticketModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTicketTitle">Ticket Details</h3>
+        <button class="modal-close" id="modalCloseBtn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Ticket ID</label>
+          <div id="modalTicketId" style="font-weight:600; color:var(--primary);"></div>
+        </div>
+        <div class="form-group">
+          <label>Submitted By</label>
+          <div id="modalTicketRequester"></div>
+        </div>
+        <div class="form-group">
+          <label>Full Description</label>
+          <div id="modalTicketDesc" style="background:#f8fafc; padding:12px; border-radius:6px; font-size:13px; line-height:1.5;"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="modalStatusSelect">Update Status</label>
+            <select id="modalStatusSelect">
+              <option value="Open">Open</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Resolved">Resolved</option>
+              <option value="Closed">Closed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Priority</label>
+            <div id="modalTicketPriority" style="padding: 10px 0;"></div>
+          </div>
+        </div>
+        <div id="modalFeedbackSection" style="display:none; margin-top:10px;">
+          <label>Member Feedback & Rating</label>
+          <div class="feedback-box">
+            <div id="modalFeedbackRating" class="stars"></div>
+            <p id="modalFeedbackComment" style="margin-top:4px; font-style:italic;"></p>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="modalCancelBtn">Cancel</button>
+        <button class="btn-primary" id="modalSaveBtn">Update Ticket Status</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-notice" id="toast">Saved successfully!</div>
+
+  <script src="data.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

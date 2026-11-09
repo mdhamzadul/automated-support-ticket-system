@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Member Portal - Automated Support Ticket System</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span style="font-size: 24px;">🎫</span>
+      <strong id="brandTitle">Support Desk</strong>
+      <span class="brand-badge member">Member Portal</span>
+    </div>
+    <div class="topbar-right">
+      <div class="user-profile">
+        <div class="user-avatar" style="background:#dbeafe; color:#1e40af;">AR</div>
+        <div class="user-info">
+          <span class="user-name" id="memberDisplayName">Alex Rivera</span>
+          <span class="user-role" id="memberEmailDisplay">alex@company.com</span>
+        </div>
+      </div>
+      <button class="btn-logout" id="logoutBtn">Log Out</button>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="dashboard-container">
+    <!-- Header -->
+    <div class="page-header">
+      <div>
+        <h1>My Support Workspace</h1>
+        <p>Submit issues for fast resolution, track live work progress, and view past history.</p>
+      </div>
+      <div>
+        <button class="btn-primary" id="openCreateModalBtn">
+          <span>➕</span> Create New Ticket
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Stats Grid -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon blue">⚡</div>
+        <div class="stat-details">
+          <div class="stat-number" id="memberActiveCount">0</div>
+          <div class="stat-label">Active / In Progress</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon green">✅</div>
+        <div class="stat-details">
+          <div class="stat-number" id="memberResolvedCount">0</div>
+          <div class="stat-label">Resolved Tickets</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon purple">📁</div>
+        <div class="stat-details">
+          <div class="stat-number" id="memberTotalCount">0</div>
+          <div class="stat-label">Total Submitted</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabs Nav -->
+    <div class="tabs-nav">
+      <button class="tab-btn active" data-tab="activeTicketsPane">Current Work & Status</button>
+      <button class="tab-btn" data-tab="olderTicketsPane">Older Tickets & History</button>
+    </div>
+
+    <!-- Tab 1: Current Work & Status -->
+    <section id="activeTicketsPane" class="tab-pane active">
+      <div class="content-card">
+        <div class="card-header-bar">
+          <h2>Active Requests Being Resolved</h2>
+          <span style="font-size: 13px; color: var(--text-muted);">Real-time resolution updates</span>
+        </div>
+        <div id="activeTicketsList" style="padding: 18px 20px;">
+          <!-- Dynamically populated ticket cards -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Older Tickets & History -->
+    <section id="olderTicketsPane" class="tab-pane">
+      <div class="content-card">
+        <div class="card-header-bar">
+          <h2>Previous Ticket History & Feedback</h2>
+          <div class="filters-bar">
+            <input type="text" id="olderSearchInput" class="search-input" placeholder="Search older tickets...">
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Issue Details</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Resolved Date</th>
+                <th>My Feedback</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="olderTicketsTableBody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Create New Ticket Modal -->
+  <div class="modal-overlay" id="createTicketModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Create Support Ticket</h3>
+        <button class="modal-close" id="closeCreateModalBtn">&times;</button>
+      </div>
+      <form id="createTicketForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="ticketTitle">Problem Summary / Title *</label>
+            <input type="text" id="ticketTitle" placeholder="e.g. Cannot access remote database" required>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="ticketCategory">Category *</label>
+              <select id="ticketCategory" required>
+                <option value="Software">Software Issue</option>
+                <option value="Hardware">Hardware / Equipment</option>
+                <option value="Network">Network & VPN</option>
+                <option value="Account & Access">Account & Access</option>
+                <option value="Billing">Billing & Subscription</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="ticketPriority">Priority Urgency *</label>
+              <select id="ticketPriority" required>
+                <option value="Low">Low (General inquiry)</option>
+                <option value="Medium" selected>Medium (Standard request)</option>
+                <option value="High">High (Impacting workflow)</option>
+                <option value="Urgent">Urgent (Critical blocker)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="ticketDescription">Detailed Description of Problem *</label>
+            <textarea id="ticketDescription" rows="4" placeholder="Please specify steps to reproduce, error codes, and what you've tried so far..." required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="cancelCreateModalBtn">Cancel</button>
+          <button type="submit" class="btn-primary">Submit Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Give Feedback Modal -->
+  <div class="modal-overlay" id="feedbackModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Provide Feedback</h3>
+        <button class="modal-close" id="closeFeedbackModalBtn">&times;</button>
+      </div>
+      <form id="feedbackForm">
+        <div class="modal-body">
+          <p id="feedbackTicketSummary" style="font-size:14px; font-weight:600; margin-bottom:12px; color:var(--text-dark);"></p>
+          <div class="form-group">
+            <label>How satisfied are you with the resolution?</label>
+            <div class="star-rating" id="starRatingContainer">
+              <span data-value="1">★</span>
+              <span data-value="2">★</span>
+              <span data-value="3">★</span>
+              <span data-value="4">★</span>
+              <span data-value="5">★</span>
+            </div>
+            <input type="hidden" id="selectedRating" value="5">
+          </div>
+          <div class="form-group">
+            <label for="feedbackComments">Feedback or comments</label>
+            <textarea id="feedbackComments" rows="3" placeholder="Tell us what went well or how we can improve..." required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="cancelFeedbackModalBtn">Cancel</button>
+          <button type="submit" class="btn-primary">Send Feedback</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-notice" id="toast">Ticket submitted!</div>
+
+  <script src="data.js"></script>
+  <script src="member.js"></script>
+</body>
+</html>

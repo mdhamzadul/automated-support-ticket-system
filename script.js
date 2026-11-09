@@ -1,12 +1,33 @@
 document.addEventListener('DOMContentLoaded', () => {
   const loginForm = document.getElementById('loginForm');
+  const roleSelect = document.getElementById('roleSelect');
   const emailInput = document.getElementById('email');
   const passwordInput = document.getElementById('password');
   const togglePasswordBtn = document.getElementById('togglePassword');
   const alertBox = document.getElementById('alertBox');
-  const demoFillBtn = document.getElementById('demoFillBtn');
   const forgotPasswordLink = document.getElementById('forgotPasswordLink');
   const submitBtn = document.getElementById('submitBtn');
+  const brandTitle = document.getElementById('brandTitle');
+
+  const loginAdminQuickBtn = document.getElementById('loginAdminQuickBtn');
+  const loginMemberQuickBtn = document.getElementById('loginMemberQuickBtn');
+
+  // Load configured brand title if set
+  if (typeof DataStore !== 'undefined') {
+    const settings = DataStore.getSettings();
+    if (settings && settings.systemName) {
+      brandTitle.textContent = settings.systemName;
+    }
+  }
+
+  // Update default email when role changes
+  roleSelect.addEventListener('change', () => {
+    if (roleSelect.value === 'admin') {
+      emailInput.value = 'admin@support.com';
+    } else {
+      emailInput.value = 'alex@company.com';
+    }
+  });
 
   // Toggle password visibility
   togglePasswordBtn.addEventListener('click', () => {
@@ -15,52 +36,76 @@ document.addEventListener('DOMContentLoaded', () => {
     togglePasswordBtn.textContent = isPassword ? '🙈' : '👁️';
   });
 
-  // Auto-fill demo account for instant testing
-  demoFillBtn.addEventListener('click', () => {
+  // Quick 1-click access
+  loginAdminQuickBtn.addEventListener('click', () => {
+    roleSelect.value = 'admin';
     emailInput.value = 'admin@support.com';
-    passwordInput.value = 'support123';
-    showAlert('Demo credentials filled!', 'success');
+    submitLogin('admin', 'admin@support.com');
   });
 
-  // Forgot password handler
+  loginMemberQuickBtn.addEventListener('click', () => {
+    roleSelect.value = 'member';
+    emailInput.value = 'alex@company.com';
+    submitLogin('member', 'alex@company.com');
+  });
+
+  // Forgot password
   forgotPasswordLink.addEventListener('click', (e) => {
     e.preventDefault();
-    showAlert('Password reset link will be sent to your registered email.', 'success');
+    showAlert('Password reset link has been dispatched to your email.', 'success');
   });
 
-  // Handle form submission
+  // Form submit
   loginForm.addEventListener('submit', (e) => {
     e.preventDefault();
 
     const email = emailInput.value.trim();
     const password = passwordInput.value;
+    let role = roleSelect.value;
 
     if (!email || !password) {
-      showAlert('Please enter both your email/username and password.', 'error');
+      showAlert('Please enter both your email and password.', 'error');
       return;
     }
 
-    // Visual loading state
+    // Auto-detect role from email if user typed admin
+    if (email.toLowerCase().includes('admin')) {
+      role = 'admin';
+    }
+
+    submitLogin(role, email);
+  });
+
+  function submitLogin(role, email) {
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Signing in...';
+    submitBtn.textContent = 'Authenticating...';
+
+    showAlert(`Logging in as ${role === 'admin' ? 'Administrator' : 'Member'}...`, 'success');
+
+    if (typeof DataStore !== 'undefined') {
+      DataStore.setCurrentUser({
+        email: email,
+        name: role === 'admin' ? 'Administrator' : 'Alex Rivera',
+        role: role
+      });
+    }
 
     setTimeout(() => {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Sign In';
-
-      // Simple mock authentication
-      showAlert(`Welcome back, ${email}! Login successful.`, 'success');
-    }, 700);
-  });
+      if (role === 'admin') {
+        window.location.href = 'admin-dashboard.html';
+      } else {
+        window.location.href = 'member-dashboard.html';
+      }
+    }, 600);
+  }
 
   function showAlert(message, type) {
     alertBox.textContent = message;
     alertBox.className = `alert-box ${type}`;
     alertBox.style.display = 'block';
 
-    // Auto-dismiss after 4 seconds
     setTimeout(() => {
       alertBox.style.display = 'none';
-    }, 4000);
+    }, 3500);
   }
 });

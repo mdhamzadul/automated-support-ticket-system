@@ -14,13 +14,23 @@
     <div class="login-card">
       <div class="brand-header">
         <div class="brand-icon">🎫</div>
-        <h1>Support Desk</h1>
-        <p>Sign in to manage and track your support tickets</p>
+        <h1 id="brandTitle">Support Desk</h1>
+        <p>Sign in to your support dashboard</p>
       </div>
 
       <div id="alertBox" class="alert-box" style="display: none;"></div>
 
       <form id="loginForm" autocomplete="on">
+        <div class="input-group">
+          <label for="roleSelect">Sign In As</label>
+          <div class="input-wrapper">
+            <select id="roleSelect" style="width: 100%; padding: 12px 14px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 14px; color: #0f172a; outline: none; background: #f8fafc;">
+              <option value="admin">Administrator (Settings & Management)</option>
+              <option value="member" selected>Member (Create & Track Tickets)</option>
+            </select>
+          </div>
+        </div>
+
         <div class="input-group">
           <label for="email">Email or Username</label>
           <div class="input-wrapper">
@@ -28,7 +38,7 @@
               type="text" 
               id="email" 
               name="email" 
-              placeholder="name@example.com" 
+              value="alex@company.com" 
               required
               autofocus
             >
@@ -45,7 +55,7 @@
               type="password" 
               id="password" 
               name="password" 
-              placeholder="Enter your password" 
+              value="password123" 
               required
             >
             <button type="button" id="togglePassword" class="toggle-password-btn" title="Show or hide password">
@@ -56,18 +66,21 @@
 
         <div class="form-options">
           <label class="checkbox-container">
-            <input type="checkbox" id="rememberMe">
+            <input type="checkbox" id="rememberMe" checked>
             <span class="checkmark"></span>
             Remember me
           </label>
         </div>
 
-        <button type="submit" class="submit-btn" id="submitBtn">Sign In</button>
+        <button type="submit" class="submit-btn" id="submitBtn">Sign In to Dashboard</button>
       </form>
 
       <div class="demo-section">
-        <p>Quick testing credentials:</p>
-        <button type="button" class="demo-btn" id="demoFillBtn">Auto-fill Demo Account</button>
+        <p>Quick 1-click access:</p>
+        <div style="display: flex; gap: 8px; justify-content: center; margin-top: 6px;">
+          <button type="button" class="demo-btn" id="loginAdminQuickBtn" style="flex:1;">🛡️ Admin Portal</button>
+          <button type="button" class="demo-btn" id="loginMemberQuickBtn" style="flex:1;">👤 Member Portal</button>
+        </div>
       </div>
 
       <footer class="login-footer">
@@ -76,6 +89,7 @@
     </div>
   </div>
 
+  <script src="data.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
