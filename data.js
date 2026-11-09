@@ -30,7 +30,7 @@ const DEFAULT_TICKETS = [
     title: 'Request access to Financial Reporting Tool',
     category: 'Account & Access',
     priority: 'Medium',
-    status: 'Open',
+    status: 'Pending',
     description: 'Need read and export permissions for Q4 revenue reports on Tableau.',
     memberEmail: 'sarah@company.com',
     memberName: 'Sarah Jenkins',
@@ -161,7 +161,19 @@ const DataStore = {
     this.init();
     try {
       this.checkAutoClose();
-      return JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKETS)) || [];
+      const tickets = JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKETS)) || [];
+      // Normalize any legacy 'Open' status to 'Pending'
+      let normalized = false;
+      tickets.forEach(t => {
+        if (t.status === 'Open') {
+          t.status = 'Pending';
+          normalized = true;
+        }
+      });
+      if (normalized) {
+        this.saveTickets(tickets);
+      }
+      return tickets;
     } catch (e) {
       return DEFAULT_TICKETS;
     }
@@ -188,7 +200,7 @@ const DataStore = {
       title: data.title,
       category: data.category || 'General',
       priority: data.priority || 'Medium',
-      status: 'Open',
+      status: 'Pending',
       description: data.description,
       memberEmail: data.memberEmail || 'alex@company.com',
       memberName: data.memberName || 'Alex Rivera',
@@ -208,19 +220,20 @@ const DataStore = {
     const tickets = this.getTickets();
     const ticket = tickets.find(t => t.id === ticketId);
     if (ticket) {
-      ticket.status = newStatus;
+      // Normalize 'Open' to 'Pending'
+      ticket.status = (newStatus === 'Open') ? 'Pending' : newStatus;
       const now = new Date();
       ticket.updatedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-      if (newStatus === 'Resolved') {
+      if (ticket.status === 'Resolved') {
         ticket.resolvedAt = now.toISOString();
         // 2 days (48 hours) grace period for auto-close
         ticket.autoCloseAt = new Date(Date.now() + TWO_DAYS_MS).toISOString();
-      } else if (newStatus === 'Closed') {
+      } else if (ticket.status === 'Closed') {
         ticket.closedAt = now.toISOString();
         ticket.autoCloseAt = null;
       } else {
-        // Reopened / In progress / Open
+        // Reopened / In progress / Pending
         ticket.resolvedAt = null;
         ticket.autoCloseAt = null;
       }

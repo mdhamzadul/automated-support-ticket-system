@@ -81,7 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderDashboard() {
     const tickets = DataStore.getMemberTickets(memberEmail);
-    const activeTickets = tickets.filter(t => t.status === 'Open' || t.status === 'In Progress');
+    const activeTickets = tickets.filter(t => t.status === 'Pending' || t.status === 'In Progress');
     const resolvedTickets = tickets.filter(t => t.status === 'Resolved' || t.status === 'Closed');
 
     memberActiveCount.textContent = activeTickets.length;
@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 8px;">
             <div>
               <span style="font-size:12px; font-weight:700; color:var(--primary); margin-right:8px;">${ticket.id}</span>
-              <span class="badge ${ticket.status === 'In Progress' ? 'badge-progress' : 'badge-open'}">${ticket.status}</span>
+              <span class="badge ${ticket.status === 'In Progress' ? 'badge-progress' : 'badge-open'}">${ticket.status === 'In Progress' ? 'In Process' : 'Pending'}</span>
               <h3 style="font-size: 16px; margin-top: 6px; color:#0f172a;">${escapeHtml(ticket.title)}</h3>
             </div>
             <span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority} Priority</span>
@@ -141,13 +141,13 @@ document.addEventListener('DOMContentLoaded', () => {
               </div>
               <div class="timeline-divider completed"></div>
               
-              <div class="timeline-step ${ticket.status === 'Open' ? 'current' : 'completed'}">
-                <span>${ticket.status === 'Open' ? '⏳' : '✔'}</span> In Review
+              <div class="timeline-step ${ticket.status === 'Pending' ? 'current' : 'completed'}">
+                <span>${ticket.status === 'Pending' ? '⏳' : '✔'}</span> Pending Review
               </div>
               <div class="timeline-divider ${isProgress || isResolved ? 'completed' : ''}"></div>
 
               <div class="timeline-step ${isProgress ? 'current' : (isResolved ? 'completed' : '')}">
-                <span>${isProgress ? '⚙️' : (isResolved ? '✔' : '○')}</span> In Progress
+                <span>${isProgress ? '⚙️' : (isResolved ? '✔' : '○')}</span> In Process
               </div>
               <div class="timeline-divider ${isResolved ? 'completed' : ''}"></div>
 

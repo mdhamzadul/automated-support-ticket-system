@@ -371,7 +371,7 @@ table.data-table tbody tr:hover {
   font-weight: 600;
 }
 
-.badge-open { background-color: #fef3c7; color: #92400e; }
+.badge-open, .badge-pending { background-color: #fef3c7; color: #92400e; }
 .badge-progress { background-color: #dbeafe; color: #1e40af; }
 .badge-resolved { background-color: #d1fae5; color: #065f46; }
 .badge-closed { background-color: #f1f5f9; color: #475569; }

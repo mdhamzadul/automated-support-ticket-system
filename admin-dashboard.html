@@ -44,25 +44,18 @@
 
     <!-- Quick Stats Grid -->
     <section class="stats-grid">
-      <div class="stat-card clickable" id="cardRunning" title="Click to view running/active tasks">
-        <div class="stat-icon blue">⚡</div>
-        <div class="stat-details">
-          <div class="stat-number" id="runningTasksCount">0</div>
-          <div class="stat-label">Running Tasks (Active)</div>
-        </div>
-      </div>
-      <div class="stat-card clickable" id="cardOpen" title="Click to view pending/open tickets">
+      <div class="stat-card clickable" id="cardPending" title="Click to view pending tickets">
         <div class="stat-icon orange">⏳</div>
         <div class="stat-details">
-          <div class="stat-number" id="openTicketsCount">0</div>
-          <div class="stat-label">Pending / Open</div>
+          <div class="stat-number" id="pendingTicketsCount">0</div>
+          <div class="stat-label">Pending</div>
         </div>
       </div>
-      <div class="stat-card clickable" id="cardInProgress" title="Click to view in progress tickets">
+      <div class="stat-card clickable" id="cardProcess" title="Click to view in process tasks">
         <div class="stat-icon indigo">🛠️</div>
         <div class="stat-details">
-          <div class="stat-number" id="inProgressTicketsCount">0</div>
-          <div class="stat-label">In Progress</div>
+          <div class="stat-number" id="processTasksCount">0</div>
+          <div class="stat-label">Process Tasks</div>
         </div>
       </div>
       <div class="stat-card clickable" id="cardResolved" title="Click to view resolved tickets">
@@ -98,9 +91,8 @@
             <input type="text" id="ticketSearch" class="search-input" placeholder="Search ticket, member...">
             <select id="statusFilter" class="filter-select">
               <option value="ALL">All Active & Resolved</option>
-              <option value="RUNNING">⚡ Running Only (Open & In Progress)</option>
-              <option value="Open">Pending / Open</option>
-              <option value="In Progress">In Progress</option>
+              <option value="Pending">Pending</option>
+              <option value="In Progress">Process Tasks</option>
               <option value="Resolved">Resolved</option>
               <option value="Closed">Closed (Finished)</option>
             </select>
@@ -297,8 +289,8 @@
           <div class="form-group">
             <label for="modalStatusSelect">Update Status</label>
             <select id="modalStatusSelect">
-              <option value="Open">Pending / Open</option>
-              <option value="In Progress">In Progress</option>
+              <option value="Pending">Pending</option>
+              <option value="In Progress">In Process</option>
               <option value="Resolved">Resolved (Starts 48h Auto-Close Timer)</option>
             </select>
           </div>

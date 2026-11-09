@@ -15,18 +15,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const brandTitle = document.getElementById('brandTitle');
 
   // Stat Card Elements
-  const runningTasksCountEl = document.getElementById('runningTasksCount');
-  const openCountEl = document.getElementById('openTicketsCount');
-  const inProgressCountEl = document.getElementById('inProgressTicketsCount');
+  const pendingCountEl = document.getElementById('pendingTicketsCount');
+  const processTasksCountEl = document.getElementById('processTasksCount');
   const resolvedCountEl = document.getElementById('resolvedTicketsCount');
   const closedCountEl = document.getElementById('closedTicketsCount');
   const avgRatingEl = document.getElementById('avgRating');
   const reviewCountNotice = document.getElementById('reviewCountNotice');
 
   // Stat Cards (clickable shortcuts)
-  const cardRunning = document.getElementById('cardRunning');
-  const cardOpen = document.getElementById('cardOpen');
-  const cardInProgress = document.getElementById('cardInProgress');
+  const cardPending = document.getElementById('cardPending');
+  const cardProcess = document.getElementById('cardProcess');
   const cardResolved = document.getElementById('cardResolved');
   const cardClosed = document.getElementById('cardClosed');
 
@@ -89,24 +87,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Stat Card Click Filters
-  if (cardRunning) {
-    cardRunning.addEventListener('click', () => {
+  if (cardPending) {
+    cardPending.addEventListener('click', () => {
       switchTab('ticketsTab');
-      statusFilter.value = 'RUNNING';
+      statusFilter.value = 'Pending';
       renderTickets();
     });
   }
 
-  if (cardOpen) {
-    cardOpen.addEventListener('click', () => {
-      switchTab('ticketsTab');
-      statusFilter.value = 'Open';
-      renderTickets();
-    });
-  }
-
-  if (cardInProgress) {
-    cardInProgress.addEventListener('click', () => {
+  if (cardProcess) {
+    cardProcess.addEventListener('click', () => {
       switchTab('ticketsTab');
       statusFilter.value = 'In Progress';
       renderTickets();
@@ -187,10 +177,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderStats() {
     const tickets = DataStore.getTickets();
     
-    // Only running / active tasks (Pending/Open + In Progress)
-    const runningCount = tickets.filter(t => t.status === 'Open' || t.status === 'In Progress').length;
-    const openCount = tickets.filter(t => t.status === 'Open').length;
-    const inProgCount = tickets.filter(t => t.status === 'In Progress').length;
+    // Pending tasks (strictly Pending)
+    const pendingCount = tickets.filter(t => t.status === 'Pending').length;
+    // Process tasks (strictly In Progress / In Process tasks)
+    const processCount = tickets.filter(t => t.status === 'In Progress').length;
     
     // SEPARATED: Resolved vs Closed
     const resolvedCount = tickets.filter(t => t.status === 'Resolved').length;
@@ -201,9 +191,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ? (ratedTickets.reduce((sum, t) => sum + t.feedback.rating, 0) / ratedTickets.length).toFixed(1)
       : '5.0';
 
-    if (runningTasksCountEl) runningTasksCountEl.textContent = runningCount;
-    if (openCountEl) openCountEl.textContent = openCount;
-    if (inProgressCountEl) inProgressCountEl.textContent = inProgCount;
+    if (pendingCountEl) pendingCountEl.textContent = pendingCount;
+    if (processTasksCountEl) processTasksCountEl.textContent = processCount;
     if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
     if (closedCountEl) closedCountEl.textContent = closedCount;
     if (avgRatingEl) avgRatingEl.textContent = `${avg} ★`;
@@ -399,14 +388,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (ticket.status === 'Closed') {
       modalStatusSelect.innerHTML = `
         <option value="Closed" selected>Closed (Finished Archive)</option>
-        <option value="In Progress">Reopen (In Progress)</option>
-        <option value="Open">Reopen (Open)</option>
+        <option value="In Progress">Reopen (In Process)</option>
+        <option value="Pending">Reopen (Pending)</option>
       `;
       modalStatusSelect.value = 'Closed';
     } else {
       modalStatusSelect.innerHTML = `
-        <option value="Open">Pending / Open</option>
-        <option value="In Progress">In Progress</option>
+        <option value="Pending">Pending</option>
+        <option value="In Progress">In Process</option>
         <option value="Resolved">Resolved (Starts 48h Auto-Close Timer)</option>
       `;
       modalStatusSelect.value = ticket.status;
@@ -452,11 +441,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function getStatusClass(status) {
     switch (status) {
-      case 'Open': return 'badge-open';
+      case 'Pending':
+      case 'Open': return 'badge-pending';
       case 'In Progress': return 'badge-progress';
       case 'Resolved': return 'badge-resolved';
       case 'Closed': return 'badge-closed';
-      default: return 'badge-open';
+      default: return 'badge-pending';
     }
   }
 
