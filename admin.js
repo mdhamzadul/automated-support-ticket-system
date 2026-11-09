@@ -1,10 +1,8 @@
 document.addEventListener('DOMContentLoaded', () => {
   // Elements
   const ticketsTableBody = document.getElementById('ticketsTableBody');
-  const finishedTableBody = document.getElementById('finishedTableBody');
   const membersTableBody = document.getElementById('membersTableBody');
   const ticketSearch = document.getElementById('ticketSearch');
-  const finishedSearch = document.getElementById('finishedSearch');
   const statusFilter = document.getElementById('statusFilter');
   const priorityFilter = document.getElementById('priorityFilter');
   const refreshBtn = document.getElementById('refreshBtn');
@@ -18,7 +16,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const pendingCountEl = document.getElementById('pendingTicketsCount');
   const processTasksCountEl = document.getElementById('processTasksCount');
   const resolvedCountEl = document.getElementById('resolvedTicketsCount');
-  const closedCountEl = document.getElementById('closedTicketsCount');
   const avgRatingEl = document.getElementById('avgRating');
   const reviewCountNotice = document.getElementById('reviewCountNotice');
 
@@ -26,7 +23,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const cardPending = document.getElementById('cardPending');
   const cardProcess = document.getElementById('cardProcess');
   const cardResolved = document.getElementById('cardResolved');
-  const cardClosed = document.getElementById('cardClosed');
 
   // Modal Elements
   const ticketModal = document.getElementById('ticketModal');
@@ -67,7 +63,6 @@ document.addEventListener('DOMContentLoaded', () => {
     DataStore.checkAutoClose();
     renderStats();
     renderTickets();
-    renderFinishedTickets();
   }, 15000);
 
   // Tab switching
@@ -111,20 +106,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  if (cardClosed) {
-    cardClosed.addEventListener('click', () => {
-      switchTab('finishedTab');
-      renderFinishedTickets();
-    });
-  }
-
   // Filter & Search events
   ticketSearch.addEventListener('input', renderTickets);
   statusFilter.addEventListener('change', renderTickets);
   priorityFilter.addEventListener('change', renderTickets);
-  if (finishedSearch) {
-    finishedSearch.addEventListener('input', renderFinishedTickets);
-  }
 
   refreshBtn.addEventListener('click', () => {
     renderDashboard();
@@ -170,7 +155,6 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderDashboard() {
     renderStats();
     renderTickets();
-    renderFinishedTickets();
     renderMembers();
   }
 
@@ -181,10 +165,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const pendingCount = tickets.filter(t => t.status === 'Pending').length;
     // Process tasks (strictly In Progress / In Process tasks)
     const processCount = tickets.filter(t => t.status === 'In Progress').length;
-    
-    // SEPARATED: Resolved vs Closed
+    // Resolved tasks
     const resolvedCount = tickets.filter(t => t.status === 'Resolved').length;
-    const closedCount = tickets.filter(t => t.status === 'Closed').length;
 
     const ratedTickets = tickets.filter(t => t.feedback && t.feedback.rating);
     const avg = ratedTickets.length 
@@ -194,7 +176,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (pendingCountEl) pendingCountEl.textContent = pendingCount;
     if (processTasksCountEl) processTasksCountEl.textContent = processCount;
     if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
-    if (closedCountEl) closedCountEl.textContent = closedCount;
     if (avgRatingEl) avgRatingEl.textContent = `${avg} ★`;
     if (reviewCountNotice) reviewCountNotice.textContent = `(${ratedTickets.length} verified review${ratedTickets.length === 1 ? '' : 's'})`;
   }
@@ -275,63 +256,6 @@ document.addEventListener('DOMContentLoaded', () => {
           <td>${feedbackHtml}</td>
           <td>
             <button class="action-btn" onclick="openTicketModal('${ticket.id}')">Manage</button>
-          </td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  // Render All-Time Finished (Closed) Tickets tab
-  function renderFinishedTickets() {
-    if (!finishedTableBody) return;
-    const query = finishedSearch ? finishedSearch.value.trim().toLowerCase() : '';
-    let tickets = DataStore.getTickets().filter(t => t.status === 'Closed');
-
-    if (query) {
-      tickets = tickets.filter(t => 
-        t.title.toLowerCase().includes(query) ||
-        t.id.toLowerCase().includes(query) ||
-        (t.memberName && t.memberName.toLowerCase().includes(query)) ||
-        (t.memberEmail && t.memberEmail.toLowerCase().includes(query)) ||
-        t.category.toLowerCase().includes(query)
-      );
-    }
-
-    if (tickets.length === 0) {
-      finishedTableBody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:35px; color:#64748b;">No closed/finished tickets archived yet.</td></tr>`;
-      return;
-    }
-
-    finishedTableBody.innerHTML = tickets.map(ticket => {
-      let feedbackHtml = '<span style="color:#94a3b8; font-size:12px;">No review</span>';
-      if (ticket.feedback) {
-        feedbackHtml = `
-          <div>
-            <span class="stars">${'★'.repeat(ticket.feedback.rating)}${'☆'.repeat(5 - ticket.feedback.rating)}</span>
-            <div style="font-size:11px; color:#475569;" title="${escapeHtml(ticket.feedback.comment)}">
-              "${escapeHtml(ticket.feedback.comment)}"
-            </div>
-          </div>
-        `;
-      }
-
-      return `
-        <tr>
-          <td><strong style="color:var(--text-muted);">${ticket.id}</strong></td>
-          <td>
-            <div style="font-weight:600; color:#0f172a;">${escapeHtml(ticket.title)}</div>
-            <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)}</div>
-          </td>
-          <td>
-            <div style="font-weight:500;">${escapeHtml(ticket.memberName || 'Member')}</div>
-            <div style="font-size:11px; color:#64748b;">${escapeHtml(ticket.memberEmail)}</div>
-          </td>
-          <td><span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span></td>
-          <td><span class="badge badge-closed">🏁 Finished</span></td>
-          <td style="font-size:12px; color:#64748b;">${ticket.updatedAt || ticket.createdAt}</td>
-          <td>${feedbackHtml}</td>
-          <td>
-            <button class="action-btn" onclick="openTicketModal('${ticket.id}')">View / Reopen</button>
           </td>
         </tr>
       `;
