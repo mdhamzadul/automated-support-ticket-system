@@ -44,36 +44,43 @@
 
     <!-- Quick Stats Grid -->
     <section class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-icon blue">📋</div>
+      <div class="stat-card clickable" id="cardRunning" title="Click to view running/active tasks">
+        <div class="stat-icon blue">⚡</div>
         <div class="stat-details">
-          <div class="stat-number" id="totalTicketsCount">0</div>
-          <div class="stat-label">Total Tickets</div>
+          <div class="stat-number" id="runningTasksCount">0</div>
+          <div class="stat-label">Running Tasks (Active)</div>
         </div>
       </div>
-      <div class="stat-card">
+      <div class="stat-card clickable" id="cardOpen" title="Click to view pending/open tickets">
         <div class="stat-icon orange">⏳</div>
         <div class="stat-details">
           <div class="stat-number" id="openTicketsCount">0</div>
           <div class="stat-label">Pending / Open</div>
         </div>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon blue">⚡</div>
+      <div class="stat-card clickable" id="cardInProgress" title="Click to view in progress tickets">
+        <div class="stat-icon indigo">🛠️</div>
         <div class="stat-details">
           <div class="stat-number" id="inProgressTicketsCount">0</div>
           <div class="stat-label">In Progress</div>
         </div>
       </div>
-      <div class="stat-card">
+      <div class="stat-card clickable" id="cardResolved" title="Click to view resolved tickets">
         <div class="stat-icon green">✅</div>
         <div class="stat-details">
           <div class="stat-number" id="resolvedTicketsCount">0</div>
           <div class="stat-label">Resolved</div>
         </div>
       </div>
+      <div class="stat-card clickable" id="cardClosed" title="Click to view all-time finished/closed tickets">
+        <div class="stat-icon dark">🏁</div>
+        <div class="stat-details">
+          <div class="stat-number" id="closedTicketsCount">0</div>
+          <div class="stat-label">All-Time Finished</div>
+        </div>
+      </div>
       <div class="stat-card">
-        <div class="stat-icon purple">⭐</div>
+        <div class="stat-icon amber">⭐</div>
         <div class="stat-details">
           <div class="stat-number" id="avgRating">0.0</div>
           <div class="stat-label">Avg User Feedback</div>
@@ -84,6 +91,7 @@
     <!-- Navigation Tabs -->
     <div class="tabs-nav">
       <button class="tab-btn active" data-tab="ticketsTab">Ticket Management</button>
+      <button class="tab-btn" data-tab="finishedTab">🏁 All-Time Finished (Closed)</button>
       <button class="tab-btn" data-tab="settingsTab">System Settings</button>
       <button class="tab-btn" data-tab="membersTab">Members & Teams</button>
     </div>
@@ -96,11 +104,12 @@
           <div class="filters-bar">
             <input type="text" id="ticketSearch" class="search-input" placeholder="Search ticket, member...">
             <select id="statusFilter" class="filter-select">
-              <option value="ALL">All Statuses</option>
-              <option value="Open">Open</option>
+              <option value="ALL">All Active & Resolved</option>
+              <option value="RUNNING">⚡ Running Only (Open & In Progress)</option>
+              <option value="Open">Pending / Open</option>
               <option value="In Progress">In Progress</option>
               <option value="Resolved">Resolved</option>
-              <option value="Closed">Closed</option>
+              <option value="Closed">Closed (Finished)</option>
             </select>
             <select id="priorityFilter" class="filter-select">
               <option value="ALL">All Priorities</option>
@@ -134,7 +143,44 @@
       </div>
     </section>
 
-    <!-- Tab 2: System Settings -->
+    <!-- Tab 2: All-Time Finished (Closed) -->
+    <section id="finishedTab" class="tab-pane">
+      <div class="content-card">
+        <div class="card-header-bar">
+          <div>
+            <h2>🏁 All-Time Finished & Closed Tickets</h2>
+            <p style="font-size:12.5px; color:var(--text-muted); margin-top:2px;">
+              Archive of tickets permanently resolved, verified, and officially closed.
+            </p>
+          </div>
+          <div class="filters-bar">
+            <input type="text" id="finishedSearch" class="search-input" placeholder="Search finished tickets...">
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Ticket ID</th>
+                <th>Subject & Description</th>
+                <th>Requester</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Closed Date</th>
+                <th>Member Feedback</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="finishedTableBody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: System Settings -->
     <section id="settingsTab" class="tab-pane">
       <div class="settings-grid">
         <div class="settings-card">

@@ -54,7 +54,7 @@ const DEFAULT_TICKETS = [
     title: 'Email client search indexing broken',
     category: 'Software',
     priority: 'Medium',
-    status: 'Resolved',
+    status: 'Closed',
     description: 'Outlook search returns zero results for emails older than 1 week. Rebuilt search index.',
     memberEmail: 'david@company.com',
     memberName: 'David Chen',

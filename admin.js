@@ -1,8 +1,10 @@
 document.addEventListener('DOMContentLoaded', () => {
   // Elements
   const ticketsTableBody = document.getElementById('ticketsTableBody');
+  const finishedTableBody = document.getElementById('finishedTableBody');
   const membersTableBody = document.getElementById('membersTableBody');
   const ticketSearch = document.getElementById('ticketSearch');
+  const finishedSearch = document.getElementById('finishedSearch');
   const statusFilter = document.getElementById('statusFilter');
   const priorityFilter = document.getElementById('priorityFilter');
   const refreshBtn = document.getElementById('refreshBtn');
@@ -12,14 +14,22 @@ document.addEventListener('DOMContentLoaded', () => {
   const toast = document.getElementById('toast');
   const brandTitle = document.getElementById('brandTitle');
 
-  // Stats
-  const totalCountEl = document.getElementById('totalTicketsCount');
+  // Stat Card Elements
+  const runningTasksCountEl = document.getElementById('runningTasksCount');
   const openCountEl = document.getElementById('openTicketsCount');
   const inProgressCountEl = document.getElementById('inProgressTicketsCount');
   const resolvedCountEl = document.getElementById('resolvedTicketsCount');
+  const closedCountEl = document.getElementById('closedTicketsCount');
   const avgRatingEl = document.getElementById('avgRating');
 
-  // Modal
+  // Stat Cards (clickable shortcuts)
+  const cardRunning = document.getElementById('cardRunning');
+  const cardOpen = document.getElementById('cardOpen');
+  const cardInProgress = document.getElementById('cardInProgress');
+  const cardResolved = document.getElementById('cardResolved');
+  const cardClosed = document.getElementById('cardClosed');
+
+  // Modal Elements
   const ticketModal = document.getElementById('ticketModal');
   const modalCloseBtn = document.getElementById('modalCloseBtn');
   const modalCancelBtn = document.getElementById('modalCancelBtn');
@@ -54,18 +64,67 @@ document.addEventListener('DOMContentLoaded', () => {
   // Tab switching
   tabButtons.forEach(btn => {
     btn.addEventListener('click', () => {
-      tabButtons.forEach(b => b.classList.remove('active'));
-      tabPanes.forEach(p => p.classList.remove('active'));
-      btn.classList.add('active');
-      const targetPane = document.getElementById(btn.dataset.tab);
-      if (targetPane) targetPane.classList.add('active');
+      switchTab(btn.dataset.tab);
     });
   });
+
+  function switchTab(tabId) {
+    tabButtons.forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === tabId);
+    });
+    tabPanes.forEach(p => {
+      p.classList.toggle('active', p.id === tabId);
+    });
+  }
+
+  // Stat Card Click Filters
+  if (cardRunning) {
+    cardRunning.addEventListener('click', () => {
+      switchTab('ticketsTab');
+      statusFilter.value = 'RUNNING';
+      renderTickets();
+    });
+  }
+
+  if (cardOpen) {
+    cardOpen.addEventListener('click', () => {
+      switchTab('ticketsTab');
+      statusFilter.value = 'Open';
+      renderTickets();
+    });
+  }
+
+  if (cardInProgress) {
+    cardInProgress.addEventListener('click', () => {
+      switchTab('ticketsTab');
+      statusFilter.value = 'In Progress';
+      renderTickets();
+    });
+  }
+
+  if (cardResolved) {
+    cardResolved.addEventListener('click', () => {
+      switchTab('ticketsTab');
+      statusFilter.value = 'Resolved';
+      renderTickets();
+    });
+  }
+
+  if (cardClosed) {
+    cardClosed.addEventListener('click', () => {
+      switchTab('finishedTab');
+      renderFinishedTickets();
+    });
+  }
 
   // Filter & Search events
   ticketSearch.addEventListener('input', renderTickets);
   statusFilter.addEventListener('change', renderTickets);
   priorityFilter.addEventListener('change', renderTickets);
+  if (finishedSearch) {
+    finishedSearch.addEventListener('input', renderFinishedTickets);
+  }
+
   refreshBtn.addEventListener('click', () => {
     renderDashboard();
     showToast('Dashboard data refreshed');
@@ -108,28 +167,35 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   function renderDashboard() {
-    renderTickets();
     renderStats();
+    renderTickets();
+    renderFinishedTickets();
     renderMembers();
   }
 
   function renderStats() {
     const tickets = DataStore.getTickets();
-    const total = tickets.length;
-    const open = tickets.filter(t => t.status === 'Open').length;
-    const inProg = tickets.filter(t => t.status === 'In Progress').length;
-    const resolved = tickets.filter(t => t.status === 'Resolved' || t.status === 'Closed').length;
+    
+    // Only running / active tasks (Pending/Open + In Progress)
+    const runningCount = tickets.filter(t => t.status === 'Open' || t.status === 'In Progress').length;
+    const openCount = tickets.filter(t => t.status === 'Open').length;
+    const inProgCount = tickets.filter(t => t.status === 'In Progress').length;
+    
+    // SEPARATED: Resolved vs Closed
+    const resolvedCount = tickets.filter(t => t.status === 'Resolved').length;
+    const closedCount = tickets.filter(t => t.status === 'Closed').length;
 
     const ratedTickets = tickets.filter(t => t.feedback && t.feedback.rating);
     const avg = ratedTickets.length 
       ? (ratedTickets.reduce((sum, t) => sum + t.feedback.rating, 0) / ratedTickets.length).toFixed(1)
       : '5.0';
 
-    totalCountEl.textContent = total;
-    openCountEl.textContent = open;
-    inProgressCountEl.textContent = inProg;
-    resolvedCountEl.textContent = resolved;
-    avgRatingEl.textContent = `${avg} ★`;
+    if (runningTasksCountEl) runningTasksCountEl.textContent = runningCount;
+    if (openCountEl) openCountEl.textContent = openCount;
+    if (inProgressCountEl) inProgressCountEl.textContent = inProgCount;
+    if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
+    if (closedCountEl) closedCountEl.textContent = closedCount;
+    if (avgRatingEl) avgRatingEl.textContent = `${avg} ★`;
   }
 
   function renderTickets() {
@@ -139,7 +205,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let tickets = DataStore.getTickets();
 
-    if (statusVal !== 'ALL') {
+    if (statusVal === 'RUNNING') {
+      tickets = tickets.filter(t => t.status === 'Open' || t.status === 'In Progress');
+    } else if (statusVal !== 'ALL') {
       tickets = tickets.filter(t => t.status === statusVal);
     }
 
@@ -195,6 +263,63 @@ document.addEventListener('DOMContentLoaded', () => {
           <td>${feedbackHtml}</td>
           <td>
             <button class="action-btn" onclick="openTicketModal('${ticket.id}')">Manage</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // Render All-Time Finished (Closed) Tickets tab
+  function renderFinishedTickets() {
+    if (!finishedTableBody) return;
+    const query = finishedSearch ? finishedSearch.value.trim().toLowerCase() : '';
+    let tickets = DataStore.getTickets().filter(t => t.status === 'Closed');
+
+    if (query) {
+      tickets = tickets.filter(t => 
+        t.title.toLowerCase().includes(query) ||
+        t.id.toLowerCase().includes(query) ||
+        (t.memberName && t.memberName.toLowerCase().includes(query)) ||
+        (t.memberEmail && t.memberEmail.toLowerCase().includes(query)) ||
+        t.category.toLowerCase().includes(query)
+      );
+    }
+
+    if (tickets.length === 0) {
+      finishedTableBody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:35px; color:#64748b;">No closed/finished tickets archived yet.</td></tr>`;
+      return;
+    }
+
+    finishedTableBody.innerHTML = tickets.map(ticket => {
+      let feedbackHtml = '<span style="color:#94a3b8; font-size:12px;">No review</span>';
+      if (ticket.feedback) {
+        feedbackHtml = `
+          <div>
+            <span class="stars">${'★'.repeat(ticket.feedback.rating)}${'☆'.repeat(5 - ticket.feedback.rating)}</span>
+            <div style="font-size:11px; color:#475569;" title="${ticket.feedback.comment}">
+              "${escapeHtml(ticket.feedback.comment)}"
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <tr>
+          <td><strong style="color:var(--text-muted);">${ticket.id}</strong></td>
+          <td>
+            <div style="font-weight:600; color:#0f172a;">${escapeHtml(ticket.title)}</div>
+            <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)}</div>
+          </td>
+          <td>
+            <div style="font-weight:500;">${escapeHtml(ticket.memberName || 'Member')}</div>
+            <div style="font-size:11px; color:#64748b;">${escapeHtml(ticket.memberEmail)}</div>
+          </td>
+          <td><span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span></td>
+          <td><span class="badge badge-closed">🏁 Finished</span></td>
+          <td style="font-size:12px; color:#64748b;">${ticket.updatedAt || ticket.createdAt}</td>
+          <td>${feedbackHtml}</td>
+          <td>
+            <button class="action-btn" onclick="openTicketModal('${ticket.id}')">View / Reopen</button>
           </td>
         </tr>
       `;

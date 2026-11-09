@@ -191,7 +191,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)}</div>
           </td>
           <td><span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span></td>
-          <td><span class="badge badge-resolved">${ticket.status}</span></td>
+          <td><span class="badge ${ticket.status === 'Closed' ? 'badge-closed' : 'badge-resolved'}">${ticket.status === 'Closed' ? '🏁 Closed (Finished)' : ticket.status}</span></td>
           <td style="font-size:12px; color:#64748b;">${ticket.updatedAt}</td>
           <td>${feedbackDisplay}</td>
           <td>${actionDisplay}</td>
