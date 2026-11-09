@@ -69,7 +69,7 @@
         <div class="stat-icon green">✅</div>
         <div class="stat-details">
           <div class="stat-number" id="resolvedTicketsCount">0</div>
-          <div class="stat-label">Resolved</div>
+          <div class="stat-label">Resolved (48h Window)</div>
         </div>
       </div>
       <div class="stat-card clickable" id="cardClosed" title="Click to view all-time finished/closed tickets">
@@ -77,13 +77,6 @@
         <div class="stat-details">
           <div class="stat-number" id="closedTicketsCount">0</div>
           <div class="stat-label">All-Time Finished</div>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon amber">⭐</div>
-        <div class="stat-details">
-          <div class="stat-number" id="avgRating">0.0</div>
-          <div class="stat-label">Avg User Feedback</div>
         </div>
       </div>
     </section>
@@ -118,6 +111,17 @@
               <option value="Medium">Medium</option>
               <option value="Low">Low</option>
             </select>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:10px 20px; border-bottom:1px solid var(--border); font-size:13px; flex-wrap:wrap; gap:8px;">
+          <div>
+            <span style="font-weight:600; color:#0f172a;">⭐ Satisfaction Score:</span>
+            <span id="avgRating" style="font-weight:700; color:#b45309;">0.0 ★</span>
+            <span id="reviewCountNotice" style="color:#64748b; font-size:12px; margin-left:6px;"></span>
+          </div>
+          <div style="color:#64748b; font-size:12px;">
+            ⏳ Resolved tickets automatically move to Closed after 48h unless reactivated by the member.
           </div>
         </div>
 
@@ -293,15 +297,20 @@
           <div class="form-group">
             <label for="modalStatusSelect">Update Status</label>
             <select id="modalStatusSelect">
-              <option value="Open">Open</option>
+              <option value="Open">Pending / Open</option>
               <option value="In Progress">In Progress</option>
-              <option value="Resolved">Resolved</option>
-              <option value="Closed">Closed</option>
+              <option value="Resolved">Resolved (Starts 48h Auto-Close Timer)</option>
             </select>
           </div>
           <div class="form-group">
             <label>Priority</label>
             <div id="modalTicketPriority" style="padding: 10px 0;"></div>
+          </div>
+        </div>
+        <div id="modalTimerNotice" style="display:none; background:#ecfdf5; border:1px solid #a7f3d0; padding:10px 14px; border-radius:8px; font-size:13px; color:#065f46; margin-top:10px;">
+          ⏳ <strong>Auto-Close Window:</strong> <span id="modalCountdownText"></span>
+          <div style="font-size:11.5px; color:#047857; margin-top:3px;">
+            Member has 48 hours to reactivate if the issue reoccurs. If no action is taken, this ticket will auto-close and move to Finished.
           </div>
         </div>
         <div id="modalFeedbackSection" style="display:none; margin-top:10px;">

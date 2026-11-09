@@ -21,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const resolvedCountEl = document.getElementById('resolvedTicketsCount');
   const closedCountEl = document.getElementById('closedTicketsCount');
   const avgRatingEl = document.getElementById('avgRating');
+  const reviewCountNotice = document.getElementById('reviewCountNotice');
 
   // Stat Cards (clickable shortcuts)
   const cardRunning = document.getElementById('cardRunning');
@@ -43,6 +44,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalFeedbackSection = document.getElementById('modalFeedbackSection');
   const modalFeedbackRating = document.getElementById('modalFeedbackRating');
   const modalFeedbackComment = document.getElementById('modalFeedbackComment');
+  const modalTimerNotice = document.getElementById('modalTimerNotice');
+  const modalCountdownText = document.getElementById('modalCountdownText');
 
   // Settings
   const settingsForm = document.getElementById('settingsForm');
@@ -60,6 +63,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initialize
   initSettings();
   renderDashboard();
+
+  // Auto-refresh countdown timers and auto-close check every 15s
+  setInterval(() => {
+    DataStore.checkAutoClose();
+    renderStats();
+    renderTickets();
+    renderFinishedTickets();
+  }, 15000);
 
   // Tab switching
   tabButtons.forEach(btn => {
@@ -196,6 +207,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
     if (closedCountEl) closedCountEl.textContent = closedCount;
     if (avgRatingEl) avgRatingEl.textContent = `${avg} ★`;
+    if (reviewCountNotice) reviewCountNotice.textContent = `(${ratedTickets.length} verified review${ratedTickets.length === 1 ? '' : 's'})`;
   }
 
   function renderTickets() {
@@ -239,9 +251,20 @@ document.addEventListener('DOMContentLoaded', () => {
         feedbackHtml = `
           <div>
             <span class="stars">${'★'.repeat(ticket.feedback.rating)}${'☆'.repeat(5 - ticket.feedback.rating)}</span>
-            <div style="font-size:11px; color:#475569;" title="${ticket.feedback.comment}">
-              "${ticket.feedback.comment.substring(0, 20)}${ticket.feedback.comment.length > 20 ? '...' : ''}"
+            <div style="font-size:11px; color:#475569;" title="${escapeHtml(ticket.feedback.comment)}">
+              "${escapeHtml(ticket.feedback.comment.substring(0, 20))}${ticket.feedback.comment.length > 20 ? '...' : ''}"
             </div>
+          </div>
+        `;
+      }
+
+      // If status is Resolved, show 48-hour countdown timer
+      let statusHtml = `<span class="badge ${statusClass}">${ticket.status}</span>`;
+      if (ticket.status === 'Resolved') {
+        const remaining = DataStore.getRemainingAutoCloseTime(ticket);
+        statusHtml += `
+          <div style="font-size:11px; color:#059669; font-weight:600; margin-top:4px;" title="Auto-closes in 48 hours unless reactivated">
+            ⏳ ${remaining || 'Within 48h'}
           </div>
         `;
       }
@@ -251,14 +274,14 @@ document.addEventListener('DOMContentLoaded', () => {
           <td><strong style="color:var(--primary);">${ticket.id}</strong></td>
           <td>
             <div style="font-weight:600; color:#0f172a;">${escapeHtml(ticket.title)}</div>
-            <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 50))}...</div>
+            <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 48))}...</div>
           </td>
           <td>
             <div style="font-weight:500;">${escapeHtml(ticket.memberName || 'Member')}</div>
             <div style="font-size:11px; color:#64748b;">${escapeHtml(ticket.memberEmail)}</div>
           </td>
           <td><span class="${priorityClass}">${ticket.priority}</span></td>
-          <td><span class="badge ${statusClass}">${ticket.status}</span></td>
+          <td>${statusHtml}</td>
           <td style="font-size:12px; color:#64748b;">${ticket.createdAt}</td>
           <td>${feedbackHtml}</td>
           <td>
@@ -296,7 +319,7 @@ document.addEventListener('DOMContentLoaded', () => {
         feedbackHtml = `
           <div>
             <span class="stars">${'★'.repeat(ticket.feedback.rating)}${'☆'.repeat(5 - ticket.feedback.rating)}</span>
-            <div style="font-size:11px; color:#475569;" title="${ticket.feedback.comment}">
+            <div style="font-size:11px; color:#475569;" title="${escapeHtml(ticket.feedback.comment)}">
               "${escapeHtml(ticket.feedback.comment)}"
             </div>
           </div>
@@ -370,8 +393,32 @@ document.addEventListener('DOMContentLoaded', () => {
     modalTicketId.textContent = ticket.id;
     modalTicketRequester.textContent = `${ticket.memberName} (${ticket.memberEmail})`;
     modalTicketDesc.textContent = ticket.description;
-    modalStatusSelect.value = ticket.status;
     modalTicketPriority.innerHTML = `<span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span> &bull; Category: <strong>${ticket.category}</strong>`;
+
+    // Status dropdown options: Admin can set up to Resolved
+    if (ticket.status === 'Closed') {
+      modalStatusSelect.innerHTML = `
+        <option value="Closed" selected>Closed (Finished Archive)</option>
+        <option value="In Progress">Reopen (In Progress)</option>
+        <option value="Open">Reopen (Open)</option>
+      `;
+      modalStatusSelect.value = 'Closed';
+    } else {
+      modalStatusSelect.innerHTML = `
+        <option value="Open">Pending / Open</option>
+        <option value="In Progress">In Progress</option>
+        <option value="Resolved">Resolved (Starts 48h Auto-Close Timer)</option>
+      `;
+      modalStatusSelect.value = ticket.status;
+    }
+
+    // Auto-close countdown notice in modal
+    if (ticket.status === 'Resolved') {
+      modalTimerNotice.style.display = 'block';
+      modalCountdownText.textContent = DataStore.getRemainingAutoCloseTime(ticket) || 'Within 48 hours';
+    } else {
+      modalTimerNotice.style.display = 'none';
+    }
 
     if (ticket.feedback) {
       modalFeedbackSection.style.display = 'block';

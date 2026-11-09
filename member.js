@@ -33,22 +33,38 @@ document.addEventListener('DOMContentLoaded', () => {
   const selectedRatingInput = document.getElementById('selectedRating');
   const feedbackComments = document.getElementById('feedbackComments');
 
+  // Reactivate Modal Elements
+  const reactivateModal = document.getElementById('reactivateModal');
+  const closeReactivateModalBtn = document.getElementById('closeReactivateModalBtn');
+  const cancelReactivateModalBtn = document.getElementById('cancelReactivateModalBtn');
+  const reactivateForm = document.getElementById('reactivateForm');
+  const reactivateTicketSummary = document.getElementById('reactivateTicketSummary');
+  const reactivateReason = document.getElementById('reactivateReason');
+
   let activeFeedbackTicketId = null;
+  let activeReactivateTicketId = null;
 
   // Initialize
   initSettings();
   renderDashboard();
 
+  // Periodic check for auto-close updates
+  setInterval(() => {
+    DataStore.checkAutoClose();
+    renderDashboard();
+  }, 15000);
+
   // Tab switching
   tabButtons.forEach(btn => {
     btn.addEventListener('click', () => {
-      tabButtons.forEach(b => b.classList.remove('active'));
-      tabPanes.forEach(p => p.classList.remove('active'));
-      btn.classList.add('active');
-      const target = document.getElementById(btn.dataset.tab);
-      if (target) target.classList.add('active');
+      switchTab(btn.dataset.tab);
     });
   });
+
+  function switchTab(tabId) {
+    tabButtons.forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+    tabPanes.forEach(p => p.classList.toggle('active', p.id === tabId));
+  }
 
   logoutBtn.addEventListener('click', () => {
     DataStore.logout();
@@ -104,7 +120,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority} Priority</span>
           </div>
 
-          <p style="font-size:13.5px; color:#475569; margin-bottom: 14px; line-height: 1.4;">
+          <p style="font-size:13.5px; color:#475569; margin-bottom: 14px; line-height: 1.4; white-space: pre-line;">
             ${escapeHtml(ticket.description)}
           </p>
 
@@ -168,8 +184,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     olderTicketsTableBody.innerHTML = older.map(ticket => {
       let feedbackDisplay = '';
-      let actionDisplay = '';
+      let actionButtons = [];
 
+      // Feedback display
       if (ticket.feedback) {
         feedbackDisplay = `
           <div>
@@ -177,10 +194,29 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="font-size:11px; color:#64748b;">"${escapeHtml(ticket.feedback.comment)}"</div>
           </div>
         `;
-        actionDisplay = `<span style="font-size:12px; color:#059669; font-weight:600;">✓ Reviewed</span>`;
       } else {
         feedbackDisplay = `<span style="color:#94a3b8; font-size:12px;">Not given yet</span>`;
-        actionDisplay = `<button class="action-btn feedback-btn" onclick="openFeedbackModal('${ticket.id}')">⭐ Rate & Feedback</button>`;
+        actionButtons.push(`<button class="action-btn feedback-btn" onclick="openFeedbackModal('${ticket.id}')">⭐ Rate & Feedback</button>`);
+      }
+
+      // Status display with Countdown if Resolved
+      let statusHtml = '';
+      if (ticket.status === 'Resolved') {
+        const remaining = DataStore.getRemainingAutoCloseTime(ticket);
+        statusHtml = `
+          <span class="badge badge-resolved">Resolved</span>
+          <div style="font-size:11px; color:#059669; font-weight:600; margin-top:3px;" title="Auto-closes if no reactivation occurs">
+            ⏳ ${remaining || 'Within 48h'}
+          </div>
+        `;
+        // Member can reactivate if problem persists
+        actionButtons.push(`
+          <button class="action-btn" style="background:#fff7ed; border-color:#fed7aa; color:#c2410c; margin-top:4px;" onclick="openReactivateModal('${ticket.id}')" title="Reopen if issue persists">
+            🔄 Reopen Issue
+          </button>
+        `);
+      } else {
+        statusHtml = `<span class="badge badge-closed">🏁 Closed (Finished)</span>`;
       }
 
       return `
@@ -191,10 +227,14 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)}</div>
           </td>
           <td><span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span></td>
-          <td><span class="badge ${ticket.status === 'Closed' ? 'badge-closed' : 'badge-resolved'}">${ticket.status === 'Closed' ? '🏁 Closed (Finished)' : ticket.status}</span></td>
+          <td>${statusHtml}</td>
           <td style="font-size:12px; color:#64748b;">${ticket.updatedAt}</td>
           <td>${feedbackDisplay}</td>
-          <td>${actionDisplay}</td>
+          <td>
+            <div style="display:flex; flex-direction:column; gap:4px;">
+              ${actionButtons.length ? actionButtons.join('') : '<span style="font-size:12px; color:#059669; font-weight:600;">✓ Completed</span>'}
+            </div>
+          </td>
         </tr>
       `;
     }).join('');
@@ -234,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     closeCreateModal();
     renderDashboard();
+    switchTab('activeTicketsPane');
     showToast(`Ticket #${newTicket.id} created! Our team is on it.`);
   });
 
@@ -291,6 +332,40 @@ document.addEventListener('DOMContentLoaded', () => {
     closeFeedbackModal();
     renderDashboard();
     showToast('Thank you! Your feedback has been recorded.');
+  });
+
+  // Reactivate Modal Logic
+  window.openReactivateModal = function(ticketId) {
+    const tickets = DataStore.getTickets();
+    const ticket = tickets.find(t => t.id === ticketId);
+    if (!ticket) return;
+
+    activeReactivateTicketId = ticketId;
+    reactivateTicketSummary.textContent = `${ticket.id}: ${ticket.title}`;
+    reactivateReason.value = '';
+    reactivateModal.classList.add('active');
+  };
+
+  function closeReactivateModal() {
+    reactivateModal.classList.remove('active');
+    activeReactivateTicketId = null;
+  }
+
+  closeReactivateModalBtn.addEventListener('click', closeReactivateModal);
+  cancelReactivateModalBtn.addEventListener('click', closeReactivateModal);
+
+  // Submit Reactivation
+  reactivateForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!activeReactivateTicketId) return;
+
+    const reason = reactivateReason.value.trim();
+    DataStore.reactivateTicket(activeReactivateTicketId, reason);
+
+    closeReactivateModal();
+    renderDashboard();
+    switchTab('activeTicketsPane'); // Return to active tasks
+    showToast(`Ticket #${activeReactivateTicketId} reactivated! Our team has resumed work.`);
   });
 
   function showToast(msg) {

@@ -5,6 +5,9 @@ const STORAGE_KEYS = {
   CURRENT_USER: 'support_current_user'
 };
 
+// 48 hours in milliseconds (2 days)
+const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+
 // Default seed tickets
 const DEFAULT_TICKETS = [
   {
@@ -18,6 +21,8 @@ const DEFAULT_TICKETS = [
     memberName: 'Alex Rivera',
     createdAt: '2026-11-08 09:30',
     updatedAt: '2026-11-09 11:15',
+    resolvedAt: null,
+    autoCloseAt: null,
     feedback: null
   },
   {
@@ -31,6 +36,8 @@ const DEFAULT_TICKETS = [
     memberName: 'Sarah Jenkins',
     createdAt: '2026-11-09 08:15',
     updatedAt: '2026-11-09 08:15',
+    resolvedAt: null,
+    autoCloseAt: null,
     feedback: null
   },
   {
@@ -42,8 +49,10 @@ const DEFAULT_TICKETS = [
     description: 'When connected to HDMI dock, display flickers black for 2 seconds. Replaced HDMI cable and updated display driver.',
     memberEmail: 'alex@company.com',
     memberName: 'Alex Rivera',
-    createdAt: '2026-11-05 14:20',
-    updatedAt: '2026-11-07 16:45',
+    createdAt: '2026-11-08 14:20',
+    updatedAt: '2026-11-09 09:45',
+    resolvedAt: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
+    autoCloseAt: new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString(), // 36 hours remaining out of 48h
     feedback: {
       rating: 5,
       comment: 'Super fast response! Driver update fixed it completely.'
@@ -60,6 +69,10 @@ const DEFAULT_TICKETS = [
     memberName: 'David Chen',
     createdAt: '2026-11-04 10:00',
     updatedAt: '2026-11-06 12:00',
+    resolvedAt: '2026-11-06 12:00',
+    autoCloseAt: null,
+    closedAt: '2026-11-08 12:00',
+    autoClosed: true,
     feedback: {
       rating: 4,
       comment: 'Resolved quickly, thank you!'
@@ -84,16 +97,70 @@ const DataStore = {
   init() {
     if (!localStorage.getItem(STORAGE_KEYS.TICKETS)) {
       localStorage.setItem(STORAGE_KEYS.TICKETS, JSON.stringify(DEFAULT_TICKETS));
+    } else {
+      // Run auto close check
+      this.checkAutoClose();
     }
     if (!localStorage.getItem(STORAGE_KEYS.SETTINGS)) {
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(DEFAULT_SETTINGS));
     }
   },
 
+  // Check and transition expired Resolved tickets to Closed
+  checkAutoClose() {
+    try {
+      const tickets = JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKETS)) || [];
+      let updated = false;
+      const now = Date.now();
+
+      tickets.forEach(ticket => {
+        if (ticket.status === 'Resolved') {
+          // If no autoCloseAt was set previously, seed it with 48h from resolved date or now
+          if (!ticket.autoCloseAt) {
+            ticket.autoCloseAt = new Date(now + TWO_DAYS_MS).toISOString();
+            updated = true;
+          } else if (now >= new Date(ticket.autoCloseAt).getTime()) {
+            ticket.status = 'Closed';
+            ticket.closedAt = new Date().toISOString();
+            ticket.autoClosed = true;
+            updated = true;
+          }
+        }
+      });
+
+      if (updated) {
+        localStorage.setItem(STORAGE_KEYS.TICKETS, JSON.stringify(tickets));
+      }
+    } catch (e) {
+      console.error('Auto close check error', e);
+    }
+  },
+
+  // Human-friendly remaining time helper
+  getRemainingAutoCloseTime(ticket) {
+    if (ticket.status !== 'Resolved' || !ticket.autoCloseAt) return null;
+    const diff = new Date(ticket.autoCloseAt).getTime() - Date.now();
+    if (diff <= 0) return 'Auto-closing...';
+
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+
+    if (hours >= 24) {
+      const days = Math.floor(hours / 24);
+      const remHours = hours % 24;
+      return `${days}d ${remHours}h left`;
+    }
+    if (hours > 0) {
+      return `${hours}h ${minutes}m left`;
+    }
+    return `${minutes}m left`;
+  },
+
   // Tickets
   getTickets() {
     this.init();
     try {
+      this.checkAutoClose();
       return JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKETS)) || [];
     } catch (e) {
       return DEFAULT_TICKETS;
@@ -127,6 +194,8 @@ const DataStore = {
       memberName: data.memberName || 'Alex Rivera',
       createdAt: formattedDate,
       updatedAt: formattedDate,
+      resolvedAt: null,
+      autoCloseAt: null,
       feedback: null
     };
 
@@ -142,6 +211,40 @@ const DataStore = {
       ticket.status = newStatus;
       const now = new Date();
       ticket.updatedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      if (newStatus === 'Resolved') {
+        ticket.resolvedAt = now.toISOString();
+        // 2 days (48 hours) grace period for auto-close
+        ticket.autoCloseAt = new Date(Date.now() + TWO_DAYS_MS).toISOString();
+      } else if (newStatus === 'Closed') {
+        ticket.closedAt = now.toISOString();
+        ticket.autoCloseAt = null;
+      } else {
+        // Reopened / In progress / Open
+        ticket.resolvedAt = null;
+        ticket.autoCloseAt = null;
+      }
+
+      this.saveTickets(tickets);
+      return ticket;
+    }
+    return null;
+  },
+
+  // Member can reactivate a resolved ticket within the 2-day period or even if closed
+  reactivateTicket(ticketId, reason) {
+    const tickets = this.getTickets();
+    const ticket = tickets.find(t => t.id === ticketId);
+    if (ticket) {
+      ticket.status = 'In Progress';
+      ticket.resolvedAt = null;
+      ticket.autoCloseAt = null;
+      const now = new Date();
+      ticket.updatedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      const note = reason ? reason.trim() : 'Problem resurfaced or was not completely fixed.';
+      ticket.description += `\n\n[🔄 Reactivated by Member on ${ticket.updatedAt}]: ${note}`;
+
       this.saveTickets(tickets);
       return ticket;
     }

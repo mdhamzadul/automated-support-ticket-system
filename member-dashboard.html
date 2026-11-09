@@ -200,6 +200,32 @@
     </div>
   </div>
 
+  <!-- Reactivate Ticket Modal -->
+  <div class="modal-overlay" id="reactivateModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🔄 Reactivate Ticket</h3>
+        <button class="modal-close" id="closeReactivateModalBtn">&times;</button>
+      </div>
+      <form id="reactivateForm">
+        <div class="modal-body">
+          <p id="reactivateTicketSummary" style="font-size:14px; font-weight:600; margin-bottom:12px; color:var(--text-dark);"></p>
+          <div style="background:#fffbeb; border:1px solid #fde68a; padding:12px 14px; border-radius:8px; font-size:12.5px; color:#92400e; margin-bottom:14px; line-height:1.4;">
+            ⚠️ If your issue was not completely resolved or is recurring, reactivating will instantly put this ticket back <strong>In Progress</strong> for our technicians.
+          </div>
+          <div class="form-group">
+            <label for="reactivateReason">What problem is still occurring? *</label>
+            <textarea id="reactivateReason" rows="3" placeholder="Please describe what still isn't working or any new error messages..." required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="cancelReactivateModalBtn">Cancel</button>
+          <button type="submit" class="btn-primary" style="background:#ea580c;">Reactivate Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast-notice" id="toast">Ticket submitted!</div>
 
   <script src="data.js"></script>
