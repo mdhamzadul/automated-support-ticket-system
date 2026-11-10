@@ -3,6 +3,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const ticketsTableBody = document.getElementById('ticketsTableBody');
   const membersTableBody = document.getElementById('membersTableBody');
   const ticketSearch = document.getElementById('ticketSearch');
+  const memberSearch = document.getElementById('memberSearch');
+  const membersCountBadge = document.getElementById('membersCountBadge');
   const statusFilter = document.getElementById('statusFilter');
   const priorityFilter = document.getElementById('priorityFilter');
   const refreshBtn = document.getElementById('refreshBtn');
@@ -11,6 +13,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const tabPanes = document.querySelectorAll('.tab-pane');
   const toast = document.getElementById('toast');
   const brandTitle = document.getElementById('brandTitle');
+
+  // Add Member Modal Elements
+  const openAddMemberBtn = document.getElementById('openAddMemberBtn');
+  const addMemberModal = document.getElementById('addMemberModal');
+  const closeAddMemberBtn = document.getElementById('closeAddMemberBtn');
+  const cancelAddMemberBtn = document.getElementById('cancelAddMemberBtn');
+  const addMemberForm = document.getElementById('addMemberForm');
 
   // Stat Card Elements
   const pendingCountEl = document.getElementById('pendingTicketsCount');
@@ -118,8 +127,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Filter & Search events
   ticketSearch.addEventListener('input', renderTickets);
+  if (memberSearch) memberSearch.addEventListener('input', renderMembers);
   statusFilter.addEventListener('change', renderTickets);
   priorityFilter.addEventListener('change', renderTickets);
+
+  // Add Member Modal events
+  if (openAddMemberBtn && addMemberModal) {
+    openAddMemberBtn.addEventListener('click', () => {
+      addMemberModal.classList.add('active');
+    });
+
+    const closeAddMember = () => {
+      addMemberModal.classList.remove('active');
+      addMemberForm.reset();
+    };
+
+    closeAddMemberBtn.addEventListener('click', closeAddMember);
+    cancelAddMemberBtn.addEventListener('click', closeAddMember);
+
+    addMemberForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newMemberName').value.trim();
+      const email = document.getElementById('newMemberEmail').value.trim();
+      const department = document.getElementById('newMemberDepartment').value.trim();
+      const role = document.getElementById('newMemberRole').value;
+
+      const created = DataStore.addMember({ name, email, department, role });
+      if (!created) {
+        showToast('A member with this email already exists!');
+        return;
+      }
+      closeAddMember();
+      renderMembers();
+      showToast(`Member ${created.name} added successfully!`);
+    });
+  }
 
   refreshBtn.addEventListener('click', () => {
     renderDashboard();
@@ -277,35 +319,53 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderMembers() {
     const tickets = DataStore.getTickets();
-    const membersMap = {};
+    const registeredMembers = DataStore.getMembers();
+    const ticketCounts = {};
 
     tickets.forEach(t => {
-      const email = t.memberEmail || 'unknown@company.com';
-      if (!membersMap[email]) {
-        membersMap[email] = {
-          name: t.memberName || 'Member User',
-          email: email,
-          count: 0
-        };
+      const email = (t.memberEmail || '').toLowerCase();
+      if (email) {
+        ticketCounts[email] = (ticketCounts[email] || 0) + 1;
       }
-      membersMap[email].count++;
     });
 
-    const members = Object.values(membersMap);
-    if (!members.length) {
-      membersTableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:20px; color:#64748b;">No registered members.</td></tr>`;
+    if (membersCountBadge) {
+      membersCountBadge.textContent = registeredMembers.length;
+    }
+
+    const query = memberSearch ? memberSearch.value.trim().toLowerCase() : '';
+    let filtered = registeredMembers;
+    if (query) {
+      filtered = registeredMembers.filter(m =>
+        m.name.toLowerCase().includes(query) ||
+        m.email.toLowerCase().includes(query) ||
+        (m.department && m.department.toLowerCase().includes(query)) ||
+        (m.role && m.role.toLowerCase().includes(query))
+      );
+    }
+
+    if (!filtered.length) {
+      membersTableBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:20px; color:#64748b;">No matching members found.</td></tr>`;
       return;
     }
 
-    membersTableBody.innerHTML = members.map(m => `
-      <tr>
-        <td><strong>${escapeHtml(m.name)}</strong></td>
-        <td>${escapeHtml(m.email)}</td>
-        <td><span class="brand-badge member">Standard Member</span></td>
-        <td><strong>${m.count}</strong> tickets</td>
-        <td><span class="badge badge-resolved">Active</span></td>
-      </tr>
-    `).join('');
+    membersTableBody.innerHTML = filtered.map(m => {
+      const count = ticketCounts[m.email.toLowerCase()] || 0;
+      const roleClass = m.role === 'Team Lead' ? 'admin' : 'member';
+      return `
+        <tr>
+          <td><strong style="color:var(--primary);">${escapeHtml(m.id || 'MEM')}</strong></td>
+          <td>
+            <div style="font-weight:600; color:#0f172a;">${escapeHtml(m.name)}</div>
+            <div style="font-size:11.5px; color:#64748b;">${escapeHtml(m.department || 'General')} &bull; Joined ${escapeHtml(m.joinedAt || '2026')}</div>
+          </td>
+          <td>${escapeHtml(m.email)}</td>
+          <td><span class="brand-badge ${roleClass}">${escapeHtml(m.role || 'Standard Member')}</span></td>
+          <td><strong>${count}</strong> ticket${count === 1 ? '' : 's'}</td>
+          <td><span class="badge badge-resolved">${escapeHtml(m.status || 'Active')}</span></td>
+        </tr>
+      `;
+    }).join('');
   }
 
   // Open Manage Modal

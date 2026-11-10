@@ -1,6 +1,7 @@
 // Shared Data Storage & Helpers for Support Ticket System
 const STORAGE_KEYS = {
   TICKETS: 'support_tickets_data',
+  MEMBERS: 'support_members_data',
   SETTINGS: 'support_system_settings',
   CURRENT_USER: 'support_current_user'
 };
@@ -80,6 +81,100 @@ const DEFAULT_TICKETS = [
   }
 ];
 
+// Default 10 Registered Members
+const DEFAULT_MEMBERS = [
+  {
+    id: 'MEM-001',
+    name: 'Alex Rivera',
+    email: 'alex@company.com',
+    department: 'Engineering',
+    role: 'Standard Member',
+    status: 'Active',
+    joinedAt: '2026-01-15'
+  },
+  {
+    id: 'MEM-002',
+    name: 'Sarah Jenkins',
+    email: 'sarah@company.com',
+    department: 'Finance',
+    role: 'Standard Member',
+    status: 'Active',
+    joinedAt: '2026-02-02'
+  },
+  {
+    id: 'MEM-003',
+    name: 'David Chen',
+    email: 'david@company.com',
+    department: 'Operations',
+    role: 'Standard Member',
+    status: 'Active',
+    joinedAt: '2026-02-18'
+  },
+  {
+    id: 'MEM-004',
+    name: 'Nadia Rahman',
+    email: 'nadia@company.com',
+    department: 'Product Design',
+    role: 'Standard Member',
+    status: 'Active',
+    joinedAt: '2026-03-10'
+  },
+  {
+    id: 'MEM-005',
+    name: 'Tariq Hasan',
+    email: 'tariq@company.com',
+    department: 'Backend Engineering',
+    role: 'Team Lead',
+    status: 'Active',
+    joinedAt: '2026-03-22'
+  },
+  {
+    id: 'MEM-006',
+    name: 'Maya Patel',
+    email: 'maya@company.com',
+    department: 'Human Resources',
+    role: 'Standard Member',
+    status: 'Active',
+    joinedAt: '2026-04-05'
+  },
+  {
+    id: 'MEM-007',
+    name: "Liam O'Connor",
+    email: 'liam@company.com',
+    department: 'Sales & Growth',
+    role: 'Standard Member',
+    status: 'Active',
+    joinedAt: '2026-05-12'
+  },
+  {
+    id: 'MEM-008',
+    name: 'Sofia Martinez',
+    email: 'sofia@company.com',
+    department: 'Customer Success',
+    role: 'Standard Member',
+    status: 'Active',
+    joinedAt: '2026-06-19'
+  },
+  {
+    id: 'MEM-009',
+    name: 'Rafiq Ahmed',
+    email: 'rafiq@company.com',
+    department: 'DevOps & IT',
+    role: 'Team Lead',
+    status: 'Active',
+    joinedAt: '2026-07-08'
+  },
+  {
+    id: 'MEM-010',
+    name: 'Chloe Bennett',
+    email: 'chloe@company.com',
+    department: 'Marketing',
+    role: 'Standard Member',
+    status: 'Active',
+    joinedAt: '2026-08-25'
+  }
+];
+
 // Default system settings
 const DEFAULT_SETTINGS = {
   systemName: 'Automated Support Ticket System',
@@ -100,6 +195,9 @@ const DataStore = {
     } else {
       // Run auto close check
       this.checkAutoClose();
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.MEMBERS)) {
+      localStorage.setItem(STORAGE_KEYS.MEMBERS, JSON.stringify(DEFAULT_MEMBERS));
     }
     if (!localStorage.getItem(STORAGE_KEYS.SETTINGS)) {
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(DEFAULT_SETTINGS));
@@ -283,6 +381,47 @@ const DataStore = {
     let tickets = this.getTickets();
     tickets = tickets.filter(t => t.id !== ticketId);
     this.saveTickets(tickets);
+  },
+
+  // Members
+  getMembers() {
+    this.init();
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.MEMBERS)) || DEFAULT_MEMBERS;
+    } catch (e) {
+      return DEFAULT_MEMBERS;
+    }
+  },
+
+  saveMembers(members) {
+    localStorage.setItem(STORAGE_KEYS.MEMBERS, JSON.stringify(members));
+  },
+
+  findMemberByEmail(email) {
+    if (!email) return null;
+    const members = this.getMembers();
+    return members.find(m => m.email.toLowerCase() === email.trim().toLowerCase()) || null;
+  },
+
+  addMember({ name, email, department, role }) {
+    const members = this.getMembers();
+    const exists = members.some(m => m.email.toLowerCase() === email.trim().toLowerCase());
+    if (exists) return null;
+
+    const now = new Date();
+    const joinedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const newMember = {
+      id: `MEM-${String(members.length + 1).padStart(3, '0')}`,
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      department: department || 'General',
+      role: role || 'Standard Member',
+      status: 'Active',
+      joinedAt
+    };
+    members.push(newMember);
+    this.saveMembers(members);
+    return newMember;
   },
 
   // Settings

@@ -12,9 +12,22 @@ document.addEventListener('DOMContentLoaded', () => {
   const tabPanes = document.querySelectorAll('.tab-pane');
   const toast = document.getElementById('toast');
 
-  // Member user info
-  const memberEmail = 'alex@company.com';
-  const memberName = 'Alex Rivera';
+  // Member user info (loaded from logged-in session or fallback)
+  const currentUser = DataStore.getCurrentUser();
+  const memberEmail = (currentUser && currentUser.role !== 'admin' && currentUser.email) ? currentUser.email : 'alex@company.com';
+  const matchedMember = DataStore.findMemberByEmail(memberEmail);
+  const memberName = (matchedMember && matchedMember.name) || (currentUser && currentUser.name) || 'Alex Rivera';
+
+  // Update header profile display
+  const memberDisplayNameEl = document.getElementById('memberDisplayName');
+  const memberEmailDisplayEl = document.getElementById('memberEmailDisplay');
+  const avatarEl = document.querySelector('.user-avatar');
+  if (memberDisplayNameEl) memberDisplayNameEl.textContent = memberName;
+  if (memberEmailDisplayEl) memberEmailDisplayEl.textContent = memberEmail;
+  if (avatarEl) {
+    const initials = memberName.split(' ').map(part => part[0]).join('').substring(0, 2).toUpperCase();
+    avatarEl.textContent = initials || 'MB';
+  }
 
   // Create Modal Elements
   const openCreateModalBtn = document.getElementById('openCreateModalBtn');

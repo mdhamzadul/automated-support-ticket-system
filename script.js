@@ -11,12 +11,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const loginAdminQuickBtn = document.getElementById('loginAdminQuickBtn');
   const loginMemberQuickBtn = document.getElementById('loginMemberQuickBtn');
+  const quickMemberSelect = document.getElementById('quickMemberSelect');
 
-  // Load configured brand title if set
+  // Load configured brand title and members if set
   if (typeof DataStore !== 'undefined') {
     const settings = DataStore.getSettings();
     if (settings && settings.systemName) {
       brandTitle.textContent = settings.systemName;
+    }
+
+    if (quickMemberSelect) {
+      const members = DataStore.getMembers();
+      quickMemberSelect.innerHTML = members.map(m =>
+        `<option value="${m.email}">${m.name} (${m.department}) - ${m.email}</option>`
+      ).join('');
+
+      quickMemberSelect.addEventListener('change', () => {
+        roleSelect.value = 'member';
+        emailInput.value = quickMemberSelect.value;
+      });
     }
   }
 
@@ -25,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (roleSelect.value === 'admin') {
       emailInput.value = 'admin@support.com';
     } else {
-      emailInput.value = 'alex@company.com';
+      emailInput.value = quickMemberSelect && quickMemberSelect.value ? quickMemberSelect.value : 'alex@company.com';
     }
   });
 
@@ -45,8 +58,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loginMemberQuickBtn.addEventListener('click', () => {
     roleSelect.value = 'member';
-    emailInput.value = 'alex@company.com';
-    submitLogin('member', 'alex@company.com');
+    const selectedEmail = quickMemberSelect && quickMemberSelect.value ? quickMemberSelect.value : 'alex@company.com';
+    emailInput.value = selectedEmail;
+    submitLogin('member', selectedEmail);
   });
 
   // Forgot password
@@ -80,12 +94,24 @@ document.addEventListener('DOMContentLoaded', () => {
     submitBtn.disabled = true;
     submitBtn.textContent = 'Authenticating...';
 
-    showAlert(`Logging in as ${role === 'admin' ? 'Administrator' : 'Member'}...`, 'success');
+    let userName = role === 'admin' ? 'Administrator' : 'Member User';
+    if (role !== 'admin' && typeof DataStore !== 'undefined') {
+      const matched = DataStore.findMemberByEmail(email);
+      if (matched) {
+        userName = matched.name;
+      } else {
+        // Fallback name from email prefix
+        const prefix = email.split('@')[0];
+        userName = prefix.charAt(0).toUpperCase() + prefix.slice(1);
+      }
+    }
+
+    showAlert(`Logging in as ${role === 'admin' ? 'Administrator' : userName}...`, 'success');
 
     if (typeof DataStore !== 'undefined') {
       DataStore.setCurrentUser({
         email: email,
-        name: role === 'admin' ? 'Administrator' : 'Alex Rivera',
+        name: userName,
         role: role
       });
     }
