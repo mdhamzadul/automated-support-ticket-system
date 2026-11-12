@@ -24,6 +24,7 @@ const DEFAULT_TICKETS = [
     updatedAt: '2026-11-09 11:15',
     resolvedAt: null,
     autoCloseAt: null,
+    adminNote: 'Investigating VPN gateway timeout logs.',
     feedback: null
   },
   {
@@ -306,6 +307,7 @@ const DataStore = {
       updatedAt: formattedDate,
       resolvedAt: null,
       autoCloseAt: null,
+      adminNote: '',
       feedback: null
     };
 
@@ -314,12 +316,15 @@ const DataStore = {
     return newTicket;
   },
 
-  updateTicketStatus(ticketId, newStatus) {
+  updateTicketStatus(ticketId, newStatus, adminNote) {
     const tickets = this.getTickets();
     const ticket = tickets.find(t => t.id === ticketId);
     if (ticket) {
       // Normalize 'Open' to 'Pending'
       ticket.status = (newStatus === 'Open') ? 'Pending' : newStatus;
+      if (typeof adminNote === 'string') {
+        ticket.adminNote = adminNote.trim();
+      }
       const now = new Date();
       ticket.updatedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 

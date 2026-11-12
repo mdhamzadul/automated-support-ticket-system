@@ -137,6 +137,12 @@ document.addEventListener('DOMContentLoaded', () => {
             ${escapeHtml(ticket.description)}
           </p>
 
+          ${ticket.adminNote ? `
+            <div style="background:#eff6ff; border-left:3px solid #2563eb; padding:10px 12px; border-radius:6px; font-size:13px; color:#1e3a8a; margin-bottom:14px;">
+              <strong>💬 Support Team Note:</strong> ${escapeHtml(ticket.adminNote)}
+            </div>
+          ` : ''}
+
           <div style="font-size:12px; color:#64748b; margin-bottom: 12px;">
             <strong>Category:</strong> ${escapeHtml(ticket.category)} &bull; 
             <strong>Created:</strong> ${ticket.createdAt} &bull; 
@@ -238,6 +244,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <td>
             <div style="font-weight:600;">${escapeHtml(ticket.title)}</div>
             <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)}</div>
+            ${ticket.adminNote ? `<div style="font-size:11.5px; color:#1e40af; margin-top:3px;">💬 ${escapeHtml(ticket.adminNote)}</div>` : ''}
           </td>
           <td><span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span></td>
           <td>${statusHtml}</td>

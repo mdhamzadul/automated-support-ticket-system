@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalTicketRequester = document.getElementById('modalTicketRequester');
   const modalTicketDesc = document.getElementById('modalTicketDesc');
   const modalStatusSelect = document.getElementById('modalStatusSelect');
+  const modalAdminNote = document.getElementById('modalAdminNote');
   const modalTicketPriority = document.getElementById('modalTicketPriority');
   const modalFeedbackSection = document.getElementById('modalFeedbackSection');
   const modalFeedbackRating = document.getElementById('modalFeedbackRating');
@@ -379,6 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
     modalTicketId.textContent = ticket.id;
     modalTicketRequester.textContent = `${ticket.memberName} (${ticket.memberEmail})`;
     modalTicketDesc.textContent = ticket.description;
+    if (modalAdminNote) modalAdminNote.value = ticket.adminNote || '';
     modalTicketPriority.innerHTML = `<span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span> &bull; Category: <strong>${ticket.category}</strong>`;
 
     // Status dropdown options: Admin can set up to Resolved
@@ -426,11 +428,12 @@ document.addEventListener('DOMContentLoaded', () => {
   modalCloseBtn.addEventListener('click', closeModal);
   modalCancelBtn.addEventListener('click', closeModal);
 
-  // Update Status
+  // Update Status & Note
   modalSaveBtn.addEventListener('click', () => {
     if (!activeTicketId) return;
     const newStatus = modalStatusSelect.value;
-    DataStore.updateTicketStatus(activeTicketId, newStatus);
+    const adminNote = modalAdminNote ? modalAdminNote.value : '';
+    DataStore.updateTicketStatus(activeTicketId, newStatus, adminNote);
     closeModal();
     renderDashboard();
     showToast(`Ticket ${activeTicketId} updated to ${newStatus}`);
