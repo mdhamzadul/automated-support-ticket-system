@@ -18,6 +18,7 @@
       <span class="brand-badge admin">Admin Portal</span>
     </div>
     <div class="topbar-right">
+      <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Switch Theme">🌙</button>
       <div class="user-profile">
         <div class="user-avatar" style="background:#fee2e2; color:#991b1b;">AD</div>
         <div class="user-info">
@@ -102,6 +103,7 @@
               <option value="Medium">Medium</option>
               <option value="Low">Low</option>
             </select>
+            <button type="button" class="btn-secondary" id="exportCsvBtn" style="padding: 7px 12px; font-size: 13px;" title="Export visible tickets as CSV">📥 Export CSV</button>
           </div>
         </div>
 
@@ -123,6 +125,7 @@
                 <th>Ticket ID</th>
                 <th>Subject & Description</th>
                 <th>Requester</th>
+                <th>Assigned To</th>
                 <th>Priority</th>
                 <th>Status</th>
                 <th>Created</th>
@@ -191,11 +194,12 @@
             <input type="number" id="settingSlaMed" min="1" max="168" value="24">
           </div>
           <div class="form-group">
-            <label>Low Priority Max Response (Hours)</label>
+            <label for="settingSlaLow">Low Priority Max Response (Hours)</label>
             <input type="number" id="settingSlaLow" min="1" max="336" value="48">
           </div>
-          <div class="feedback-box" style="margin-top:20px;">
-            <strong>System Health:</strong> Automated SLA monitoring is active and operating normally.
+          <button type="button" class="btn-primary" id="saveSlaBtn" style="margin-top: 6px;">Save SLA Targets</button>
+          <div class="feedback-box" style="margin-top:16px;">
+            <strong>System Health:</strong> Automated SLA monitoring is active and highlights overdue tickets in real time.
           </div>
         </div>
       </div>
@@ -250,7 +254,11 @@
         </div>
         <div class="form-group">
           <label>Full Description</label>
-          <div id="modalTicketDesc" style="background:#f8fafc; padding:12px; border-radius:6px; font-size:13px; line-height:1.5;"></div>
+          <div id="modalTicketDesc" style="background:#f8fafc; padding:12px; border-radius:6px; font-size:13px; line-height:1.5; white-space: pre-line;"></div>
+          <div id="modalAttachmentBox" style="display:none; margin-top:8px;">
+            <label style="font-size:12px; color:var(--text-muted);">Attached Screenshot (click to open):</label>
+            <img id="modalAttachmentImg" class="attachment-preview" alt="Ticket attachment">
+          </div>
         </div>
         <div class="form-row">
           <div class="form-group">
@@ -262,13 +270,27 @@
             </select>
           </div>
           <div class="form-group">
-            <label>Priority</label>
-            <div id="modalTicketPriority" style="padding: 10px 0;"></div>
+            <label for="modalAssignSelect">Assign Technician</label>
+            <select id="modalAssignSelect">
+              <!-- Populated dynamically -->
+            </select>
           </div>
+        </div>
+        <div class="form-group">
+          <label>Priority & Category</label>
+          <div id="modalTicketPriority" style="padding: 4px 0;"></div>
         </div>
         <div class="form-group">
           <label for="modalAdminNote">Technician / Admin Note (Visible to Member)</label>
           <textarea id="modalAdminNote" rows="2" placeholder="Optional update or resolution note for the member..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Conversation & Replies</label>
+          <div id="modalCommentsThread" class="comment-thread"></div>
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="modalReplyInput" placeholder="Write a reply to the member..." style="flex:1;">
+            <button type="button" class="btn-secondary" id="modalSendReplyBtn">Send Reply</button>
+          </div>
         </div>
         <div id="modalTimerNotice" style="display:none; background:#ecfdf5; border:1px solid #a7f3d0; padding:10px 14px; border-radius:8px; font-size:13px; color:#065f46; margin-top:10px;">
           ⏳ <strong>Auto-Close Window:</strong> <span id="modalCountdownText"></span>
@@ -284,9 +306,12 @@
           </div>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn-secondary" id="modalCancelBtn">Cancel</button>
-        <button class="btn-primary" id="modalSaveBtn">Update Ticket Status</button>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button type="button" class="btn-danger" id="modalDeleteBtn">🗑️ Delete Ticket</button>
+        <div style="display:flex; gap:10px;">
+          <button type="button" class="btn-secondary" id="modalCancelBtn">Cancel</button>
+          <button type="button" class="btn-primary" id="modalSaveBtn">Update Ticket Status</button>
+        </div>
       </div>
     </div>
   </div>

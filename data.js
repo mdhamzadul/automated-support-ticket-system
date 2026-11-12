@@ -3,11 +3,18 @@ const STORAGE_KEYS = {
   TICKETS: 'support_tickets_data',
   MEMBERS: 'support_members_data',
   SETTINGS: 'support_system_settings',
-  CURRENT_USER: 'support_current_user'
+  CURRENT_USER: 'support_current_user',
+  THEME: 'support_ui_theme'
 };
 
 // 48 hours in milliseconds (2 days)
 const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+
+const SUPPORT_TECHNICIANS = [
+  'Rafiq Ahmed (DevOps & IT)',
+  'Tariq Hasan (Backend Engineering)',
+  'Admin Support Team'
+];
 
 // Default seed tickets
 const DEFAULT_TICKETS = [
@@ -20,11 +27,16 @@ const DEFAULT_TICKETS = [
     description: 'Since yesterday afternoon, the corporate VPN keeps disconnecting every 10 minutes when accessing the internal database.',
     memberEmail: 'alex@company.com',
     memberName: 'Alex Rivera',
+    assignedTo: 'Rafiq Ahmed (DevOps & IT)',
     createdAt: '2026-11-08 09:30',
     updatedAt: '2026-11-09 11:15',
     resolvedAt: null,
     autoCloseAt: null,
     adminNote: 'Investigating VPN gateway timeout logs.',
+    attachment: null,
+    comments: [
+      { sender: 'Rafiq Ahmed (DevOps & IT)', role: 'admin', text: 'Checking firewall session timeout settings now.', time: '2026-11-09 11:15' }
+    ],
     feedback: null
   },
   {
@@ -36,10 +48,14 @@ const DEFAULT_TICKETS = [
     description: 'Need read and export permissions for Q4 revenue reports on Tableau.',
     memberEmail: 'sarah@company.com',
     memberName: 'Sarah Jenkins',
+    assignedTo: 'Tariq Hasan (Backend Engineering)',
     createdAt: '2026-11-09 08:15',
     updatedAt: '2026-11-09 08:15',
     resolvedAt: null,
     autoCloseAt: null,
+    adminNote: '',
+    attachment: null,
+    comments: [],
     feedback: null
   },
   {
@@ -51,10 +67,16 @@ const DEFAULT_TICKETS = [
     description: 'When connected to HDMI dock, display flickers black for 2 seconds. Replaced HDMI cable and updated display driver.',
     memberEmail: 'alex@company.com',
     memberName: 'Alex Rivera',
+    assignedTo: 'Rafiq Ahmed (DevOps & IT)',
     createdAt: '2026-11-08 14:20',
     updatedAt: '2026-11-09 09:45',
     resolvedAt: new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
     autoCloseAt: new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString(), // 36 hours remaining out of 48h
+    adminNote: 'Replaced faulty HDMI cable and updated GPU driver.',
+    attachment: null,
+    comments: [
+      { sender: 'Rafiq Ahmed (DevOps & IT)', role: 'admin', text: 'Cable swapped and driver updated. Please verify over the next 48 hours.', time: '2026-11-09 09:45' }
+    ],
     feedback: {
       rating: 5,
       comment: 'Super fast response! Driver update fixed it completely.'
@@ -69,12 +91,16 @@ const DEFAULT_TICKETS = [
     description: 'Outlook search returns zero results for emails older than 1 week. Rebuilt search index.',
     memberEmail: 'david@company.com',
     memberName: 'David Chen',
+    assignedTo: 'Tariq Hasan (Backend Engineering)',
     createdAt: '2026-11-04 10:00',
     updatedAt: '2026-11-06 12:00',
     resolvedAt: '2026-11-06 12:00',
     autoCloseAt: null,
     closedAt: '2026-11-08 12:00',
     autoClosed: true,
+    adminNote: 'Search index rebuilt and verified.',
+    attachment: null,
+    comments: [],
     feedback: {
       rating: 4,
       comment: 'Resolved quickly, thank you!'
@@ -255,6 +281,38 @@ const DataStore = {
     return `${minutes}m left`;
   },
 
+  // Calculate SLA status for active (Pending / In Progress) tickets
+  getSlaStatus(ticket) {
+    if (!ticket || (ticket.status !== 'Pending' && ticket.status !== 'In Progress')) {
+      return null;
+    }
+    const settings = this.getSettings();
+    let limitHours = settings.slaHoursMedium || 24;
+    if (ticket.priority === 'Urgent' || ticket.priority === 'High') {
+      limitHours = settings.slaHoursHigh || 4;
+    } else if (ticket.priority === 'Low') {
+      limitHours = settings.slaHoursLow || 48;
+    }
+
+    const createdMs = new Date((ticket.createdAt || '').replace(' ', 'T')).getTime();
+    if (isNaN(createdMs)) return null;
+
+    const elapsedHours = (Date.now() - createdMs) / (1000 * 60 * 60);
+    if (elapsedHours > limitHours) {
+      const overdueHrs = Math.floor(elapsedHours - limitHours);
+      return {
+        isOverdue: true,
+        label: overdueHrs > 0 ? `SLA Overdue (+${overdueHrs}h)` : 'SLA Overdue'
+      };
+    }
+
+    const leftHours = Math.max(0, Math.ceil(limitHours - elapsedHours));
+    return {
+      isOverdue: false,
+      label: `SLA: ${leftHours}h left`
+    };
+  },
+
   // Tickets
   getTickets() {
     this.init();
@@ -288,26 +346,53 @@ const DataStore = {
     return tickets.filter(t => t.memberEmail.toLowerCase() === memberEmail.toLowerCase());
   },
 
+  formatNow() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  },
+
+  getTechnicians() {
+    return SUPPORT_TECHNICIANS;
+  },
+
+  getAutoAssignee(category) {
+    const settings = this.getSettings();
+    if (!settings.autoAssign) return 'Unassigned';
+    if (category === 'Network' || category === 'Hardware') {
+      return 'Rafiq Ahmed (DevOps & IT)';
+    }
+    if (category === 'Software' || category === 'Account & Access') {
+      return 'Tariq Hasan (Backend Engineering)';
+    }
+    return 'Admin Support Team';
+  },
+
   createTicket(data) {
     const tickets = this.getTickets();
-    const newId = `TCK-${Math.floor(1000 + Math.random() * 9000)}`;
-    const now = new Date();
-    const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    let newId;
+    do {
+      newId = `TCK-${Math.floor(1000 + Math.random() * 9000)}`;
+    } while (tickets.some(t => t.id === newId));
+    const formattedDate = this.formatNow();
+    const category = data.category || 'General';
 
     const newTicket = {
       id: newId,
       title: data.title,
-      category: data.category || 'General',
+      category,
       priority: data.priority || 'Medium',
       status: 'Pending',
       description: data.description,
       memberEmail: data.memberEmail || 'alex@company.com',
       memberName: data.memberName || 'Alex Rivera',
+      assignedTo: this.getAutoAssignee(category),
       createdAt: formattedDate,
       updatedAt: formattedDate,
       resolvedAt: null,
       autoCloseAt: null,
       adminNote: '',
+      attachment: data.attachment || null,
+      comments: [],
       feedback: null
     };
 
@@ -316,7 +401,7 @@ const DataStore = {
     return newTicket;
   },
 
-  updateTicketStatus(ticketId, newStatus, adminNote) {
+  updateTicketStatus(ticketId, newStatus, adminNote, assignedTo) {
     const tickets = this.getTickets();
     const ticket = tickets.find(t => t.id === ticketId);
     if (ticket) {
@@ -325,8 +410,11 @@ const DataStore = {
       if (typeof adminNote === 'string') {
         ticket.adminNote = adminNote.trim();
       }
+      if (typeof assignedTo === 'string' && assignedTo.trim()) {
+        ticket.assignedTo = assignedTo.trim();
+      }
       const now = new Date();
-      ticket.updatedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      ticket.updatedAt = this.formatNow();
 
       if (ticket.status === 'Resolved') {
         ticket.resolvedAt = now.toISOString();
@@ -345,6 +433,27 @@ const DataStore = {
       return ticket;
     }
     return null;
+  },
+
+  addComment(ticketId, { sender, role, text }) {
+    if (!text || !text.trim()) return null;
+    const tickets = this.getTickets();
+    const ticket = tickets.find(t => t.id === ticketId);
+    if (!ticket) return null;
+
+    if (!Array.isArray(ticket.comments)) {
+      ticket.comments = [];
+    }
+    const time = this.formatNow();
+    ticket.comments.push({
+      sender: sender || (role === 'admin' ? 'Support Team' : 'Member'),
+      role: role || 'member',
+      text: text.trim(),
+      time
+    });
+    ticket.updatedAt = time;
+    this.saveTickets(tickets);
+    return ticket;
   },
 
   // Member can reactivate a resolved ticket within the 2-day period or even if closed
@@ -459,8 +568,37 @@ const DataStore = {
   logout() {
     localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
     window.location.href = 'index.html';
+  },
+
+  // Theme (Light / Dark)
+  getTheme() {
+    return localStorage.getItem(STORAGE_KEYS.THEME) || 'light';
+  },
+
+  setTheme(theme) {
+    localStorage.setItem(STORAGE_KEYS.THEME, theme);
+    this.applyTheme();
+  },
+
+  toggleTheme() {
+    const next = this.getTheme() === 'dark' ? 'light' : 'dark';
+    this.setTheme(next);
+    return next;
+  },
+
+  applyTheme() {
+    const theme = this.getTheme();
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.setAttribute('data-theme', theme);
+      const toggleBtn = document.getElementById('themeToggleBtn');
+      if (toggleBtn) {
+        toggleBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
+        toggleBtn.title = theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+      }
+    }
   }
 };
 
 // Initialize right away
 DataStore.init();
+DataStore.applyTheme();

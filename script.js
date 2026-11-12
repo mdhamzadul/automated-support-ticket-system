@@ -12,9 +12,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const loginAdminQuickBtn = document.getElementById('loginAdminQuickBtn');
   const loginMemberQuickBtn = document.getElementById('loginMemberQuickBtn');
   const quickMemberSelect = document.getElementById('quickMemberSelect');
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
 
-  // Load configured brand title and members if set
+  // Load configured brand title, theme, and members if set
   if (typeof DataStore !== 'undefined') {
+    DataStore.applyTheme();
+    if (themeToggleBtn) {
+      themeToggleBtn.addEventListener('click', () => DataStore.toggleTheme());
+    }
     const settings = DataStore.getSettings();
     if (settings && settings.systemName) {
       brandTitle.textContent = settings.systemName;

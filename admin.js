@@ -7,8 +7,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const membersCountBadge = document.getElementById('membersCountBadge');
   const statusFilter = document.getElementById('statusFilter');
   const priorityFilter = document.getElementById('priorityFilter');
+  const exportCsvBtn = document.getElementById('exportCsvBtn');
   const refreshBtn = document.getElementById('refreshBtn');
   const logoutBtn = document.getElementById('logoutBtn');
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
   const tabButtons = document.querySelectorAll('.tab-btn');
   const tabPanes = document.querySelectorAll('.tab-pane');
   const toast = document.getElementById('toast');
@@ -40,13 +42,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalCloseBtn = document.getElementById('modalCloseBtn');
   const modalCancelBtn = document.getElementById('modalCancelBtn');
   const modalSaveBtn = document.getElementById('modalSaveBtn');
+  const modalDeleteBtn = document.getElementById('modalDeleteBtn');
   const modalTicketTitle = document.getElementById('modalTicketTitle');
   const modalTicketId = document.getElementById('modalTicketId');
   const modalTicketRequester = document.getElementById('modalTicketRequester');
   const modalTicketDesc = document.getElementById('modalTicketDesc');
   const modalStatusSelect = document.getElementById('modalStatusSelect');
+  const modalAssignSelect = document.getElementById('modalAssignSelect');
   const modalAdminNote = document.getElementById('modalAdminNote');
   const modalTicketPriority = document.getElementById('modalTicketPriority');
+  const modalAttachmentBox = document.getElementById('modalAttachmentBox');
+  const modalAttachmentImg = document.getElementById('modalAttachmentImg');
+  const modalCommentsThread = document.getElementById('modalCommentsThread');
+  const modalReplyInput = document.getElementById('modalReplyInput');
+  const modalSendReplyBtn = document.getElementById('modalSendReplyBtn');
   const modalFeedbackSection = document.getElementById('modalFeedbackSection');
   const modalFeedbackRating = document.getElementById('modalFeedbackRating');
   const modalFeedbackComment = document.getElementById('modalFeedbackComment');
@@ -63,12 +72,24 @@ document.addEventListener('DOMContentLoaded', () => {
   const settingSlaHigh = document.getElementById('settingSlaHigh');
   const settingSlaMed = document.getElementById('settingSlaMed');
   const settingSlaLow = document.getElementById('settingSlaLow');
+  const saveSlaBtn = document.getElementById('saveSlaBtn');
 
   let activeTicketId = null;
 
   // Initialize
+  DataStore.applyTheme();
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', () => DataStore.toggleTheme());
+  }
   initSettings();
   renderDashboard();
+
+  // Instant cross-tab sync when member/admin changes data in another tab
+  window.addEventListener('storage', () => {
+    DataStore.applyTheme();
+    initSettings();
+    renderDashboard();
+  });
 
   // Auto-refresh countdown timers and auto-close check every 15s
   setInterval(() => {
@@ -187,23 +208,35 @@ document.addEventListener('DOMContentLoaded', () => {
     settingSlaLow.value = settings.slaHoursLow || 48;
   }
 
-  // Handle settings form save
-  settingsForm.addEventListener('submit', (e) => {
-    e.preventDefault();
+  // Shared helper to persist both general and SLA settings
+  function saveAllSettings(message) {
     const updated = {
       systemName: settingSystemName.value.trim(),
       supportEmail: settingSupportEmail.value.trim(),
       autoAssign: settingAutoAssign.checked,
       emailNotifications: settingNotifications.checked,
       allowMemberRegistration: settingAllowReg.checked,
-      slaHoursHigh: Number(settingSlaHigh.value),
-      slaHoursMedium: Number(settingSlaMed.value),
-      slaHoursLow: Number(settingSlaLow.value)
+      slaHoursHigh: Math.max(1, Number(settingSlaHigh.value) || 4),
+      slaHoursMedium: Math.max(1, Number(settingSlaMed.value) || 24),
+      slaHoursLow: Math.max(1, Number(settingSlaLow.value) || 48)
     };
     DataStore.saveSettings(updated);
     brandTitle.textContent = updated.systemName;
-    showToast('System settings updated successfully!');
+    renderTickets();
+    showToast(message || 'System settings updated successfully!');
+  }
+
+  // Handle settings form save
+  settingsForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveAllSettings('System settings updated successfully!');
   });
+
+  if (saveSlaBtn) {
+    saveSlaBtn.addEventListener('click', () => {
+      saveAllSettings('SLA targets saved and applied!');
+    });
+  }
 
   function renderDashboard() {
     renderStats();
@@ -224,28 +257,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const closedCount = tickets.filter(t => t.status === 'Closed').length;
 
     const ratedTickets = tickets.filter(t => t.feedback && t.feedback.rating);
-    const avg = ratedTickets.length 
-      ? (ratedTickets.reduce((sum, t) => sum + t.feedback.rating, 0) / ratedTickets.length).toFixed(1)
-      : '5.0';
+    const avgDisplay = ratedTickets.length 
+      ? `${(ratedTickets.reduce((sum, t) => sum + t.feedback.rating, 0) / ratedTickets.length).toFixed(1)} ★`
+      : 'No ratings yet';
 
     if (pendingCountEl) pendingCountEl.textContent = pendingCount;
     if (processTasksCountEl) processTasksCountEl.textContent = processCount;
     if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
     if (closedCountEl) closedCountEl.textContent = closedCount;
-    if (avgRatingEl) avgRatingEl.textContent = `${avg} ★`;
+    if (avgRatingEl) avgRatingEl.textContent = avgDisplay;
     if (reviewCountNotice) reviewCountNotice.textContent = `(${ratedTickets.length} verified review${ratedTickets.length === 1 ? '' : 's'})`;
   }
 
-  function renderTickets() {
+  function getFilteredTickets() {
     const query = ticketSearch.value.trim().toLowerCase();
     const statusVal = statusFilter.value;
     const priorityVal = priorityFilter.value;
 
     let tickets = DataStore.getTickets();
 
-    if (statusVal === 'RUNNING') {
-      tickets = tickets.filter(t => t.status === 'Open' || t.status === 'In Progress');
-    } else if (statusVal !== 'ALL') {
+    if (statusVal !== 'ALL') {
       tickets = tickets.filter(t => t.status === statusVal);
     }
 
@@ -263,14 +294,58 @@ document.addEventListener('DOMContentLoaded', () => {
       );
     }
 
+    return tickets;
+  }
+
+  if (exportCsvBtn) {
+    exportCsvBtn.addEventListener('click', () => {
+      const tickets = getFilteredTickets();
+      if (!tickets.length) {
+        showToast('No tickets to export.');
+        return;
+      }
+      const escapeCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
+      const headers = ['Ticket ID', 'Title', 'Category', 'Priority', 'Status', 'Assigned To', 'Requester', 'Email', 'Created', 'Updated', 'Admin Note'];
+      const rows = tickets.map(t => [
+        t.id,
+        t.title,
+        t.category,
+        t.priority,
+        t.status === 'In Progress' ? 'In Process' : t.status,
+        t.assignedTo || 'Unassigned',
+        t.memberName,
+        t.memberEmail,
+        t.createdAt,
+        t.updatedAt,
+        t.adminNote || ''
+      ].map(escapeCsv).join(','));
+
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `support-tickets-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${tickets.length} ticket(s) to CSV.`);
+    });
+  }
+
+  function renderTickets() {
+    const tickets = getFilteredTickets();
+
     if (tickets.length === 0) {
-      ticketsTableBody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:30px; color:#64748b;">No matching tickets found.</td></tr>`;
+      ticketsTableBody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;">No matching tickets found.</td></tr>`;
       return;
     }
 
     ticketsTableBody.innerHTML = tickets.map(ticket => {
       const statusClass = getStatusClass(ticket.status);
       const priorityClass = `priority-${ticket.priority.toLowerCase()}`;
+      const statusLabel = ticket.status === 'In Progress' ? 'In Process' : ticket.status;
       
       let feedbackHtml = '<span style="color:#94a3b8; font-size:12px;">None yet</span>';
       if (ticket.feedback) {
@@ -284,8 +359,8 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }
 
-      // If status is Resolved, show 48-hour countdown timer
-      let statusHtml = `<span class="badge ${statusClass}">${ticket.status}</span>`;
+      // Status badge + 48h countdown (Resolved) or SLA indicator (Pending / In Process)
+      let statusHtml = `<span class="badge ${statusClass}">${statusLabel}</span>`;
       if (ticket.status === 'Resolved') {
         const remaining = DataStore.getRemainingAutoCloseTime(ticket);
         statusHtml += `
@@ -293,19 +368,31 @@ document.addEventListener('DOMContentLoaded', () => {
             ⏳ ${remaining || 'Within 48h'}
           </div>
         `;
+      } else {
+        const sla = DataStore.getSlaStatus(ticket);
+        if (sla) {
+          statusHtml += `<div><span class="sla-badge ${sla.isOverdue ? 'overdue' : 'ontrack'}">${sla.isOverdue ? '⚠️ ' : ''}${sla.label}</span></div>`;
+        }
       }
+
+      const commentCount = Array.isArray(ticket.comments) ? ticket.comments.length : 0;
+      const metaBadges = [
+        ticket.attachment ? '📎 Image' : '',
+        commentCount ? `💬 ${commentCount}` : ''
+      ].filter(Boolean).join(' &bull; ');
 
       return `
         <tr>
           <td><strong style="color:var(--primary);">${ticket.id}</strong></td>
           <td>
-            <div style="font-weight:600; color:#0f172a;">${escapeHtml(ticket.title)}</div>
-            <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 48))}...</div>
+            <div style="font-weight:600;">${escapeHtml(ticket.title)}</div>
+            <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 48))}...${metaBadges ? ` &bull; <span style="color:var(--primary); font-weight:600;">${metaBadges}</span>` : ''}</div>
           </td>
           <td>
             <div style="font-weight:500;">${escapeHtml(ticket.memberName || 'Member')}</div>
             <div style="font-size:11px; color:#64748b;">${escapeHtml(ticket.memberEmail)}</div>
           </td>
+          <td style="font-size:12.5px;">${escapeHtml(ticket.assignedTo || 'Unassigned')}</td>
           <td><span class="${priorityClass}">${ticket.priority}</span></td>
           <td>${statusHtml}</td>
           <td style="font-size:12px; color:#64748b;">${ticket.createdAt}</td>
@@ -369,6 +456,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }).join('');
   }
 
+  function renderModalComments(ticket) {
+    if (!modalCommentsThread) return;
+    const comments = Array.isArray(ticket.comments) ? ticket.comments : [];
+    if (!comments.length) {
+      modalCommentsThread.innerHTML = `<div style="font-size:12px; color:#64748b; text-align:center; padding:8px;">No replies yet. Send a message below to update the member.</div>`;
+      return;
+    }
+    modalCommentsThread.innerHTML = comments.map(c => `
+      <div class="comment-item ${c.role === 'admin' ? 'admin' : 'member'}">
+        <div class="comment-meta">${escapeHtml(c.sender)} &bull; ${escapeHtml(c.time)}</div>
+        <div>${escapeHtml(c.text)}</div>
+      </div>
+    `).join('');
+    modalCommentsThread.scrollTop = modalCommentsThread.scrollHeight;
+  }
+
   // Open Manage Modal
   window.openTicketModal = function(id) {
     const tickets = DataStore.getTickets();
@@ -381,7 +484,28 @@ document.addEventListener('DOMContentLoaded', () => {
     modalTicketRequester.textContent = `${ticket.memberName} (${ticket.memberEmail})`;
     modalTicketDesc.textContent = ticket.description;
     if (modalAdminNote) modalAdminNote.value = ticket.adminNote || '';
+    if (modalReplyInput) modalReplyInput.value = '';
     modalTicketPriority.innerHTML = `<span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span> &bull; Category: <strong>${ticket.category}</strong>`;
+
+    // Attachment preview
+    if (modalAttachmentBox && modalAttachmentImg) {
+      if (ticket.attachment) {
+        modalAttachmentImg.src = ticket.attachment;
+        modalAttachmentImg.onclick = () => window.open(ticket.attachment, '_blank');
+        modalAttachmentBox.style.display = 'block';
+      } else {
+        modalAttachmentBox.style.display = 'none';
+      }
+    }
+
+    // Populate technician assignment dropdown
+    if (modalAssignSelect) {
+      const techs = ['Unassigned', ...DataStore.getTechnicians()];
+      const currentAssigned = ticket.assignedTo || 'Unassigned';
+      if (!techs.includes(currentAssigned)) techs.push(currentAssigned);
+      modalAssignSelect.innerHTML = techs.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+      modalAssignSelect.value = currentAssigned;
+    }
 
     // Status dropdown options: Admin can set up to Resolved
     if (ticket.status === 'Closed') {
@@ -416,8 +540,41 @@ document.addEventListener('DOMContentLoaded', () => {
       modalFeedbackSection.style.display = 'none';
     }
 
+    renderModalComments(ticket);
     ticketModal.classList.add('active');
   };
+
+  // Send Reply from Admin Modal
+  function sendAdminReply() {
+    if (!activeTicketId || !modalReplyInput) return;
+    const text = modalReplyInput.value.trim();
+    if (!text) return;
+
+    const assignedTech = modalAssignSelect && modalAssignSelect.value !== 'Unassigned' ? modalAssignSelect.value : 'Support Team';
+    const updated = DataStore.addComment(activeTicketId, {
+      sender: assignedTech,
+      role: 'admin',
+      text
+    });
+    if (updated) {
+      modalReplyInput.value = '';
+      renderModalComments(updated);
+      renderTickets();
+      showToast('Reply sent to member.');
+    }
+  }
+
+  if (modalSendReplyBtn) {
+    modalSendReplyBtn.addEventListener('click', sendAdminReply);
+  }
+  if (modalReplyInput) {
+    modalReplyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendAdminReply();
+      }
+    });
+  }
 
   // Close Modal
   function closeModal() {
@@ -428,16 +585,32 @@ document.addEventListener('DOMContentLoaded', () => {
   modalCloseBtn.addEventListener('click', closeModal);
   modalCancelBtn.addEventListener('click', closeModal);
 
-  // Update Status & Note
+  // Update Status, Assignment & Note
   modalSaveBtn.addEventListener('click', () => {
     if (!activeTicketId) return;
     const newStatus = modalStatusSelect.value;
     const adminNote = modalAdminNote ? modalAdminNote.value : '';
-    DataStore.updateTicketStatus(activeTicketId, newStatus, adminNote);
+    const assignedTo = modalAssignSelect ? modalAssignSelect.value : undefined;
+    DataStore.updateTicketStatus(activeTicketId, newStatus, adminNote, assignedTo);
+    const id = activeTicketId;
     closeModal();
     renderDashboard();
-    showToast(`Ticket ${activeTicketId} updated to ${newStatus}`);
+    const displayStatus = newStatus === 'In Progress' ? 'In Process' : newStatus;
+    showToast(`Ticket ${id} updated to ${displayStatus}`);
   });
+
+  // Delete Ticket
+  if (modalDeleteBtn) {
+    modalDeleteBtn.addEventListener('click', () => {
+      if (!activeTicketId) return;
+      if (!confirm(`Are you sure you want to permanently delete ticket ${activeTicketId}?`)) return;
+      const id = activeTicketId;
+      DataStore.deleteTicket(id);
+      closeModal();
+      renderDashboard();
+      showToast(`Ticket ${id} deleted.`);
+    });
+  }
 
   function getStatusClass(status) {
     switch (status) {

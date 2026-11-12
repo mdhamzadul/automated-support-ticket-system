@@ -240,3 +240,46 @@ body {
 .login-footer a:hover {
   text-decoration: underline;
 }
+
+.login-theme-btn {
+  float: right;
+  background: transparent;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+[data-theme="dark"] .login-card {
+  background: #1e293b;
+  color: #f1f5f9;
+  border: 1px solid #334155;
+}
+
+[data-theme="dark"] .brand-header h1,
+[data-theme="dark"] .input-group label {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .brand-header p,
+[data-theme="dark"] .demo-section p,
+[data-theme="dark"] .login-footer,
+[data-theme="dark"] .form-options {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .input-wrapper input,
+[data-theme="dark"] #roleSelect,
+[data-theme="dark"] #quickMemberSelect {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
+[data-theme="dark"] .demo-btn,
+[data-theme="dark"] .login-theme-btn {
+  background: #0f172a;
+  color: #e2e8f0;
+  border-color: #334155;
+}

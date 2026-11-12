@@ -8,6 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const memberTotalCount = document.getElementById('memberTotalCount');
   const brandTitle = document.getElementById('brandTitle');
   const logoutBtn = document.getElementById('logoutBtn');
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
   const tabButtons = document.querySelectorAll('.tab-btn');
   const tabPanes = document.querySelectorAll('.tab-pane');
   const toast = document.getElementById('toast');
@@ -35,6 +36,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const closeCreateModalBtn = document.getElementById('closeCreateModalBtn');
   const cancelCreateModalBtn = document.getElementById('cancelCreateModalBtn');
   const createTicketForm = document.getElementById('createTicketForm');
+  const ticketAttachmentInput = document.getElementById('ticketAttachment');
+  const attachmentPreviewImg = document.getElementById('attachmentPreviewImg');
+  let pendingAttachmentDataUrl = null;
 
   // Feedback Modal Elements
   const feedbackModal = document.getElementById('feedbackModal');
@@ -58,12 +62,27 @@ document.addEventListener('DOMContentLoaded', () => {
   let activeReactivateTicketId = null;
 
   // Initialize
+  DataStore.applyTheme();
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', () => DataStore.toggleTheme());
+  }
   initSettings();
   renderDashboard();
 
-  // Periodic check for auto-close updates
+  // Instant cross-tab sync when admin updates status or notes
+  window.addEventListener('storage', () => {
+    DataStore.applyTheme();
+    initSettings();
+    renderDashboard();
+  });
+
+  // Periodic check for auto-close updates (skip if user is typing a reply)
   setInterval(() => {
     DataStore.checkAutoClose();
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.classList && activeEl.classList.contains('member-reply-input')) {
+      return;
+    }
     renderDashboard();
   }, 15000);
 
@@ -121,21 +140,28 @@ document.addEventListener('DOMContentLoaded', () => {
     activeTicketsList.innerHTML = tickets.map(ticket => {
       const isProgress = ticket.status === 'In Progress';
       const isResolved = ticket.status === 'Resolved' || ticket.status === 'Closed';
+      const comments = Array.isArray(ticket.comments) ? ticket.comments : [];
 
       return `
-        <div style="border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 16px; background:#fff;">
+        <div style="border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 16px; background: var(--bg-card); color: var(--text-dark);">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 8px;">
             <div>
               <span style="font-size:12px; font-weight:700; color:var(--primary); margin-right:8px;">${ticket.id}</span>
               <span class="badge ${ticket.status === 'In Progress' ? 'badge-progress' : 'badge-open'}">${ticket.status === 'In Progress' ? 'In Process' : 'Pending'}</span>
-              <h3 style="font-size: 16px; margin-top: 6px; color:#0f172a;">${escapeHtml(ticket.title)}</h3>
+              <h3 style="font-size: 16px; margin-top: 6px;">${escapeHtml(ticket.title)}</h3>
             </div>
             <span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority} Priority</span>
           </div>
 
-          <p style="font-size:13.5px; color:#475569; margin-bottom: 14px; line-height: 1.4; white-space: pre-line;">
+          <p style="font-size:13.5px; color:var(--text-muted); margin-bottom: 14px; line-height: 1.4; white-space: pre-line;">
             ${escapeHtml(ticket.description)}
           </p>
+
+          ${ticket.attachment ? `
+            <div style="margin-bottom: 12px;">
+              <img src="${ticket.attachment}" class="attachment-preview" alt="Attached screenshot" onclick="window.open('${ticket.attachment}', '_blank')" title="Click to view full size">
+            </div>
+          ` : ''}
 
           ${ticket.adminNote ? `
             <div style="background:#eff6ff; border-left:3px solid #2563eb; padding:10px 12px; border-radius:6px; font-size:13px; color:#1e3a8a; margin-bottom:14px;">
@@ -143,15 +169,16 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           ` : ''}
 
-          <div style="font-size:12px; color:#64748b; margin-bottom: 12px;">
+          <div style="font-size:12px; color:var(--text-muted); margin-bottom: 12px;">
             <strong>Category:</strong> ${escapeHtml(ticket.category)} &bull; 
+            <strong>Assigned To:</strong> ${escapeHtml(ticket.assignedTo || 'Pending Assignment')} &bull; 
             <strong>Created:</strong> ${ticket.createdAt} &bull; 
             <strong>Last Updated:</strong> ${ticket.updatedAt}
           </div>
 
           <!-- Real-Time Progress Timeline -->
-          <div style="background:#f8fafc; border-radius:6px; padding:12px 14px; border:1px solid #edf2f7;">
-            <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; margin-bottom:8px;">
+          <div style="background:var(--bg-main); border-radius:6px; padding:12px 14px; border:1px solid var(--border); margin-bottom:12px;">
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px;">
               Live Resolution Status
             </div>
             <div class="ticket-timeline">
@@ -175,10 +202,43 @@ document.addEventListener('DOMContentLoaded', () => {
               </div>
             </div>
           </div>
+
+          <!-- Conversation & Replies -->
+          <div>
+            ${comments.length ? `
+              <div class="comment-thread">
+                ${comments.map(c => `
+                  <div class="comment-item ${c.role === 'admin' ? 'admin' : 'member'}">
+                    <div class="comment-meta">${escapeHtml(c.sender)} &bull; ${escapeHtml(c.time)}</div>
+                    <div>${escapeHtml(c.text)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+            <div style="display:flex; gap:8px;">
+              <input type="text" class="search-input member-reply-input" id="replyInput-${ticket.id}" placeholder="Reply to support technician..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault(); sendMemberReply('${ticket.id}');}">
+              <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" onclick="sendMemberReply('${ticket.id}')">Send Reply</button>
+            </div>
+          </div>
         </div>
       `;
     }).join('');
   }
+
+  window.sendMemberReply = function(ticketId) {
+    const input = document.getElementById(`replyInput-${ticketId}`);
+    if (!input) return;
+    const text = input.value.trim();
+    if (!text) return;
+
+    DataStore.addComment(ticketId, {
+      sender: memberName,
+      role: 'member',
+      text
+    });
+    renderDashboard();
+    showToast('Reply sent to support team.');
+  };
 
   // Render Older Tickets & Past History
   function renderOlderTickets() {
@@ -268,6 +328,42 @@ document.addEventListener('DOMContentLoaded', () => {
   function closeCreateModal() {
     createTicketModal.classList.remove('active');
     createTicketForm.reset();
+    pendingAttachmentDataUrl = null;
+    if (attachmentPreviewImg) {
+      attachmentPreviewImg.src = '';
+      attachmentPreviewImg.style.display = 'none';
+    }
+  }
+
+  if (ticketAttachmentInput) {
+    ticketAttachmentInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) {
+        pendingAttachmentDataUrl = null;
+        if (attachmentPreviewImg) attachmentPreviewImg.style.display = 'none';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxWidth = 800;
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          pendingAttachmentDataUrl = canvas.toDataURL('image/jpeg', 0.75);
+          if (attachmentPreviewImg) {
+            attachmentPreviewImg.src = pendingAttachmentDataUrl;
+            attachmentPreviewImg.style.display = 'block';
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   closeCreateModalBtn.addEventListener('click', closeCreateModal);
@@ -289,7 +385,8 @@ document.addEventListener('DOMContentLoaded', () => {
       priority,
       description,
       memberEmail,
-      memberName
+      memberName,
+      attachment: pendingAttachmentDataUrl
     });
 
     closeCreateModal();
@@ -320,13 +417,20 @@ document.addEventListener('DOMContentLoaded', () => {
   closeFeedbackModalBtn.addEventListener('click', closeFeedbackModal);
   cancelFeedbackModalBtn.addEventListener('click', closeFeedbackModal);
 
-  // Star Rating Click Logic
+  // Star Rating Click & Hover Logic
   starRatingContainer.querySelectorAll('span').forEach(star => {
+    star.addEventListener('mouseenter', () => {
+      updateStarSelection(star.dataset.value);
+    });
     star.addEventListener('click', () => {
       const val = star.dataset.value;
       selectedRatingInput.value = val;
       updateStarSelection(val);
     });
+  });
+
+  starRatingContainer.addEventListener('mouseleave', () => {
+    updateStarSelection(selectedRatingInput.value);
   });
 
   function updateStarSelection(rating) {
