@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Chart.js for Visual Analytics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
   <!-- Top Navigation -->
@@ -18,6 +20,23 @@
       <span class="brand-badge admin">Admin Portal</span>
     </div>
     <div class="topbar-right">
+      <!-- Notification Center -->
+      <div class="notif-wrapper">
+        <button type="button" class="notif-btn" id="adminNotifBtn" title="System Notifications">
+          <span>🔔</span>
+          <span class="notif-badge" id="adminNotifBadge" style="display:none;">0</span>
+        </button>
+        <div class="notif-dropdown" id="adminNotifDropdown">
+          <div class="notif-header">
+            <h4>System Notifications</h4>
+            <button type="button" class="notif-mark-read" id="adminMarkReadBtn">Mark all as read</button>
+          </div>
+          <div class="notif-list" id="adminNotifList">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+
       <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Switch Theme">🌙</button>
       <div class="user-profile">
         <div class="user-avatar" style="background:#fee2e2; color:#991b1b;">AD</div>
@@ -71,6 +90,28 @@
         <div class="stat-details">
           <div class="stat-number" id="closedTicketsCount">0</div>
           <div class="stat-label">All-Time Finished</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Analytics & Performance Charts -->
+    <section class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <h3><span>📊</span> Tickets by Category</h3>
+          <span style="font-size: 11px; color: var(--text-muted);">Real-time distribution</span>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="categoryChart"></canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header">
+          <h3><span>👨‍💻</span> Technician Workload & Resolution</h3>
+          <span style="font-size: 11px; color: var(--text-muted);">Active vs Resolved</span>
+        </div>
+        <div class="chart-canvas-wrapper">
+          <canvas id="technicianChart"></canvas>
         </div>
       </div>
     </section>
@@ -144,59 +185,62 @@
 
     <!-- Tab 2: System Settings -->
     <section id="settingsTab" class="tab-pane">
-      <div class="settings-grid">
-        <div class="settings-card">
-          <h3>General System Configuration</h3>
+      <div class="content-card">
+        <div class="card-header-bar">
+          <h2>Support System Rules & SLA Configuration</h2>
+        </div>
+        <div style="padding: 24px; max-width: 680px;">
           <form id="settingsForm">
             <div class="form-group">
-              <label for="settingSystemName">System Portal Name</label>
+              <label for="settingSystemName">System Brand Name</label>
               <input type="text" id="settingSystemName" required>
             </div>
             <div class="form-group">
-              <label for="settingSupportEmail">Central Support Email</label>
+              <label for="settingSupportEmail">Support Desk Email</label>
               <input type="email" id="settingSupportEmail" required>
             </div>
-            <div class="switch-group">
-              <div>
-                <div class="switch-label-title">Auto-Assignment Engine</div>
-                <div class="switch-label-desc">Automatically route incoming tickets to available specialists</div>
-              </div>
-              <input type="checkbox" id="settingAutoAssign" style="width:20px; height:20px;">
+            <div class="form-group">
+              <label class="switch-label">
+                <input type="checkbox" id="settingAutoAssign">
+                <span class="switch-slider"></span>
+                <span class="switch-label-title">Enable Smart Auto-Assignment (Route by ticket category)</span>
+              </label>
             </div>
-            <div class="switch-group">
-              <div>
-                <div class="switch-label-title">Email Notifications</div>
-                <div class="switch-label-desc">Send automated email alerts on status changes</div>
-              </div>
-              <input type="checkbox" id="settingNotifications" style="width:20px; height:20px;">
+            <div class="form-group">
+              <label class="switch-label">
+                <input type="checkbox" id="settingNotifications">
+                <span class="switch-slider"></span>
+                <span class="switch-label-title">Enable In-App & Email Notifications</span>
+              </label>
             </div>
-            <div class="switch-group">
-              <div>
-                <div class="switch-label-title">Member Self-Registration</div>
-                <div class="switch-label-desc">Allow employees and members to register new accounts</div>
-              </div>
-              <input type="checkbox" id="settingAllowReg" style="width:20px; height:20px;">
+            <div class="form-group">
+              <label class="switch-label">
+                <input type="checkbox" id="settingAllowReg">
+                <span class="switch-slider"></span>
+                <span class="switch-label-title">Allow Open Member Self-Registration</span>
+              </label>
             </div>
-            <button type="submit" class="btn-primary" style="margin-top: 15px;">Save System Settings</button>
+            <button type="submit" class="btn-primary" style="margin-top: 10px;">Save General Settings</button>
           </form>
-        </div>
 
-        <div class="settings-card">
-          <h3>SLA (Service Level Agreement) Targets</h3>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
-            Target resolution windows based on priority level:
-          </p>
-          <div class="form-group">
-            <label>Urgent / High Priority Max Response (Hours)</label>
-            <input type="number" id="settingSlaHigh" min="1" max="72" value="4">
-          </div>
-          <div class="form-group">
-            <label>Medium Priority Max Response (Hours)</label>
-            <input type="number" id="settingSlaMed" min="1" max="168" value="24">
-          </div>
-          <div class="form-group">
-            <label for="settingSlaLow">Low Priority Max Response (Hours)</label>
-            <input type="number" id="settingSlaLow" min="1" max="336" value="48">
+          <hr style="margin: 32px 0 24px 0; border: none; border-top: 1px solid var(--border);">
+
+          <h3 style="font-size: 15px; margin-bottom: 6px;">⏱️ Service Level Agreement (SLA) Response Limits</h3>
+          <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px;">Define target resolution hours by priority. Active tickets exceeding these hours are automatically flagged with warning badges.</p>
+
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="settingSlaHigh" style="font-size: 12px;">High / Urgent (Hours)</label>
+              <input type="number" id="settingSlaHigh" min="1" max="168" value="4" style="padding: 8px;">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="settingSlaMed" style="font-size: 12px;">Medium (Hours)</label>
+              <input type="number" id="settingSlaMed" min="1" max="168" value="24" style="padding: 8px;">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="settingSlaLow" style="font-size: 12px;">Low (Hours)</label>
+              <input type="number" id="settingSlaLow" min="1" max="168" value="48" style="padding: 8px;">
+            </div>
           </div>
           <button type="button" class="btn-primary" id="saveSlaBtn" style="margin-top: 6px;">Save SLA Targets</button>
           <div class="feedback-box" style="margin-top:16px;">
@@ -285,6 +329,15 @@
           <label for="modalAdminNote">Technician / Admin Note (Visible to Member)</label>
           <textarea id="modalAdminNote" rows="2" placeholder="Optional update or resolution note for the member..."></textarea>
         </div>
+
+        <!-- Activity Timeline & Audit Trail -->
+        <div class="form-group" style="margin-top: 14px;">
+          <label style="font-size: 13px; font-weight: 600;">Activity Timeline & Audit Trail</label>
+          <div class="audit-timeline" id="modalAuditTimeline">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
         <div class="form-group">
           <label>Conversation & Replies</label>
           <div id="modalCommentsThread" class="comment-thread"></div>
@@ -309,7 +362,8 @@
       </div>
       <div class="modal-footer" style="justify-content: space-between;">
         <button type="button" class="btn-danger" id="modalDeleteBtn">🗑️ Delete Ticket</button>
-        <div style="display:flex; gap:10px;">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="btn-secondary" id="modalPrintBtn" title="Print official ticket receipt or save PDF">🖨️ Print Ticket</button>
           <button type="button" class="btn-secondary" id="modalCancelBtn">Cancel</button>
           <button type="button" class="btn-primary" id="modalSaveBtn">Update Ticket Status</button>
         </div>

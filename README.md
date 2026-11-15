@@ -1,6 +1,6 @@
 # Automated Support Ticket System 🎫
 
-An intuitive, responsive, and lightweight **Automated Support Ticket System** designed to streamline issue tracking, technician assignment, SLA monitoring, resolution workflows, and user feedback between team members and administrators.
+An intuitive, responsive, and lightweight **Automated Support Ticket System** designed to streamline issue tracking, technician assignment, SLA monitoring, resolution workflows, visual analytics, activity audit trails, and user feedback between team members and administrators.
 
 ---
 
@@ -12,7 +12,11 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
 - **10 Pre-Registered Members:** Quick-pick dropdown to sign in as any of the 10 team members (`alex@company.com`, `sarah@company.com`, `david@company.com`, `nadia@company.com`, `tariq@company.com`, `maya@company.com`, `liam@company.com`, `sofia@company.com`, `rafiq@company.com`, `chloe@company.com`).
 - **Dark / Light Mode Toggle (`🌙 / ☀️`):** Synced across all portals.
 
-### 2. 🛡️ Admin Dashboard (`admin-dashboard.html`)
+### 2. 🛡️ Admin Operations Dashboard (`admin-dashboard.html`)
+- **Visual Analytics with Chart.js:**
+  - **Tickets by Category (Doughnut Chart):** Real-time distribution across Network, Hardware, Software, Account & Access, Billing.
+  - **Technician Workload & Performance (Bar Chart):** Active vs. Resolved distribution per support engineer.
+- **In-App Notification Center (🔔):** Live alert bell with unread badge counter, ticket jump links, and mark-all-as-read.
 - **Workflow Overview Cards:** Clickable stat cards for **Pending**, **Process Tasks**, **Resolved (48h Window)**, and **All-Time Finished**.
 - **Ticket Management & Technician Assignment:**
   - Search by keyword, ID, requester, or category, and filter by status (`Pending`, `In Process`, `Resolved`, `Closed`) or priority.
@@ -21,16 +25,23 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
   - Add **Technician / Admin Notes**, view attached **screenshots**, exchange **conversation replies**, or delete tickets.
   - **Live SLA Monitoring:** Automatically flags active tickets against configured SLA response limits (`⚠️ SLA Overdue` / `SLA: Xh left`).
   - **48-Hour Auto-Close Countdown:** Resolved tickets show a live countdown and automatically transition to `Closed` after 48 hours unless reactivated by the member.
+  - **Audit Trail & Activity Timeline:** Complete timestamped audit log of every creation, assignment, status change, and note.
+  - **Printable Dossier & PDF Export (🖨️):** Generates official formatted ticket summaries with printable layout.
   - **Export CSV:** Download currently filtered tickets as a `.csv` report.
 - **System Settings & SLA Targets:** Configure portal name, support email, auto-assignment, notifications, self-registration, and priority-based SLA hours.
 - **Members & Teams Directory:** View all 10+ members with ticket counts, search, and add new members.
 
-### 3. 👤 Member Dashboard (`member-dashboard.html`)
+### 3. 👤 Member Workspace (`member-dashboard.html`)
+- **Smart Auto-Help & Self-Help Suggestions (💡):** As users type their problem title, the system automatically checks for known issues (VPN, Outlook, Password recovery, Display flickering, Tableau) and provides instant resolution steps before ticket creation!
 - **Create Support Tickets:** Submit issues with Title, Category, Priority, Description with **live character counter (1000 max)**, and an **optional Screenshot Attachment** (auto-compressed for smooth storage).
+- **In-App Notification Bell (🔔):** Instant alerts when technicians reply or resolve tickets.
 - **Tab Badges & Fast Navigation:** View exact counts of active requests and past history directly on tab buttons.
 - **Live Work Status & Conversation Thread:**
   - Step-by-step progress pipeline: `Ticket Submitted` ➔ `Pending Review` ➔ `In Process` ➔ `Resolved`.
   - View assigned technician, admin notes, attached screenshots, and send back-and-forth replies.
+- **Detailed Audit Trail Accordion:** Expandable chronological history of each ticket's journey.
+- **Printable Ticket Summary (🖨️):** Print official ticket receipt directly from the member portal.
+- **Advanced Category & Priority Filters:** Search and filter active issues as well as past tickets.
 - **Older Tickets, Reactivation & Feedback:**
   - View resolved/closed ticket history and search past issues.
   - **Reopen Issue:** If a problem persists during the 48-hour grace period, members can reactivate the ticket straight back to `In Process`.
@@ -48,12 +59,12 @@ Automated Support Ticket System/
 ├── index.html              # Login page with role-based routing & member picker
 ├── style.css               # Styling for login interface (Light & Dark mode)
 ├── script.js               # Login logic, member lookup & redirection
-├── admin-dashboard.html    # Admin portal (Tickets, Settings, SLA, Members)
-├── admin.js                # Admin logic, assignments, SLA, CSV export & replies
-├── member-dashboard.html   # Member portal (Tickets, attachments, history)
-├── member.js               # Member logic, timeline, replies, reopen & ratings
-├── dashboard.css           # Shared responsive styling (Light & Dark mode)
-├── data.js                 # Central state manager, auto-close & SLA engine
+├── admin-dashboard.html    # Admin portal (Tickets, Charts, Notifications, Settings, SLA, Members)
+├── admin.js                # Admin logic, Chart.js analytics, SLA, CSV export, Print & Audit trail
+├── member-dashboard.html   # Member portal (Tickets, Smart Auto-Help, Notifications, attachments)
+├── member.js               # Member logic, timeline, replies, smart suggestions, reopen & ratings
+├── dashboard.css           # Shared responsive styling (Charts, Notifications, Timeline, Light & Dark mode)
+├── data.js                 # Central state manager, notifications, audit trail, auto-close & SLA engine
 └── README.md               # Project documentation
 ```
 
