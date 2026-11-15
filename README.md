@@ -17,6 +17,7 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
 - **Ticket Management & Technician Assignment:**
   - Search by keyword, ID, requester, or category, and filter by status (`Pending`, `In Process`, `Resolved`, `Closed`) or priority.
   - Assign tickets to support technicians (`Rafiq Ahmed`, `Tariq Hasan`, `Admin Support Team`) or let the Auto-Assignment engine route by category.
+  - **Filter & Search:** Live search by ID, title, or requester name, with status, priority filters, and a **1-click ↺ Reset Filters** shortcut.
   - Add **Technician / Admin Notes**, view attached **screenshots**, exchange **conversation replies**, or delete tickets.
   - **Live SLA Monitoring:** Automatically flags active tickets against configured SLA response limits (`⚠️ SLA Overdue` / `SLA: Xh left`).
   - **48-Hour Auto-Close Countdown:** Resolved tickets show a live countdown and automatically transition to `Closed` after 48 hours unless reactivated by the member.
@@ -25,7 +26,8 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
 - **Members & Teams Directory:** View all 10+ members with ticket counts, search, and add new members.
 
 ### 3. 👤 Member Dashboard (`member-dashboard.html`)
-- **Create Support Tickets:** Submit issues with Title, Category, Priority, Description, and an **optional Screenshot Attachment** (auto-compressed for smooth storage).
+- **Create Support Tickets:** Submit issues with Title, Category, Priority, Description with **live character counter (1000 max)**, and an **optional Screenshot Attachment** (auto-compressed for smooth storage).
+- **Tab Badges & Fast Navigation:** View exact counts of active requests and past history directly on tab buttons.
 - **Live Work Status & Conversation Thread:**
   - Step-by-step progress pipeline: `Ticket Submitted` ➔ `Pending Review` ➔ `In Process` ➔ `Resolved`.
   - View assigned technician, admin notes, attached screenshots, and send back-and-forth replies.

@@ -1,0 +1,9 @@
+# Submission & generated documents (kept locally)
+*.docx
+*.pdf
+SRS_AND_ERD.md
+
+# Operating System & Editor artifacts
+.DS_Store
+Thumbs.db
+*.log

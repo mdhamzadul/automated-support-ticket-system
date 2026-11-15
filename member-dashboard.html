@@ -72,8 +72,8 @@
 
     <!-- Tabs Nav -->
     <div class="tabs-nav">
-      <button class="tab-btn active" data-tab="activeTicketsPane">Current Work & Status</button>
-      <button class="tab-btn" data-tab="olderTicketsPane">Older Tickets & History</button>
+      <button class="tab-btn active" data-tab="activeTicketsPane">Current Work & Status (<span id="memberActiveTabCount">0</span>)</button>
+      <button class="tab-btn" data-tab="olderTicketsPane">Older Tickets & History (<span id="memberOlderTabCount">0</span>)</button>
     </div>
 
     <!-- Tab 1: Current Work & Status -->
@@ -155,8 +155,11 @@
             </div>
           </div>
           <div class="form-group">
-            <label for="ticketDescription">Detailed Description of Problem *</label>
-            <textarea id="ticketDescription" rows="4" placeholder="Please specify steps to reproduce, error codes, and what you've tried so far..." required></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <label for="ticketDescription" style="margin-bottom:0;">Detailed Description of Problem *</label>
+              <small id="descCharCount" style="color:var(--text-light); font-size:12px;">0 / 1000</small>
+            </div>
+            <textarea id="ticketDescription" rows="4" maxlength="1000" placeholder="Please specify steps to reproduce, error codes, and what you've tried so far..." required></textarea>
           </div>
           <div class="form-group">
             <label for="ticketAttachment">Attach Screenshot (Optional)</label>

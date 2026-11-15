@@ -6,6 +6,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const memberActiveCount = document.getElementById('memberActiveCount');
   const memberResolvedCount = document.getElementById('memberResolvedCount');
   const memberTotalCount = document.getElementById('memberTotalCount');
+  const memberActiveTabCount = document.getElementById('memberActiveTabCount');
+  const memberOlderTabCount = document.getElementById('memberOlderTabCount');
   const brandTitle = document.getElementById('brandTitle');
   const logoutBtn = document.getElementById('logoutBtn');
   const themeToggleBtn = document.getElementById('themeToggleBtn');
@@ -36,6 +38,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const closeCreateModalBtn = document.getElementById('closeCreateModalBtn');
   const cancelCreateModalBtn = document.getElementById('cancelCreateModalBtn');
   const createTicketForm = document.getElementById('createTicketForm');
+  const ticketDescriptionInput = document.getElementById('ticketDescription');
+  const descCharCount = document.getElementById('descCharCount');
   const ticketAttachmentInput = document.getElementById('ticketAttachment');
   const attachmentPreviewImg = document.getElementById('attachmentPreviewImg');
   let pendingAttachmentDataUrl = null;
@@ -119,6 +123,8 @@ document.addEventListener('DOMContentLoaded', () => {
     memberActiveCount.textContent = activeTickets.length;
     memberResolvedCount.textContent = resolvedTickets.length;
     memberTotalCount.textContent = tickets.length;
+    if (memberActiveTabCount) memberActiveTabCount.textContent = activeTickets.length;
+    if (memberOlderTabCount) memberOlderTabCount.textContent = resolvedTickets.length;
 
     renderActiveTickets(activeTickets);
     renderOlderTickets();
@@ -328,11 +334,18 @@ document.addEventListener('DOMContentLoaded', () => {
   function closeCreateModal() {
     createTicketModal.classList.remove('active');
     createTicketForm.reset();
+    if (descCharCount) descCharCount.textContent = '0 / 1000';
     pendingAttachmentDataUrl = null;
     if (attachmentPreviewImg) {
       attachmentPreviewImg.src = '';
       attachmentPreviewImg.style.display = 'none';
     }
+  }
+
+  if (ticketDescriptionInput && descCharCount) {
+    ticketDescriptionInput.addEventListener('input', () => {
+      descCharCount.textContent = `${ticketDescriptionInput.value.length} / 1000`;
+    });
   }
 
   if (ticketAttachmentInput) {

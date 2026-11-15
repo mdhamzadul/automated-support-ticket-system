@@ -77,7 +77,7 @@
 
     <!-- Navigation Tabs -->
     <div class="tabs-nav">
-      <button class="tab-btn active" data-tab="ticketsTab">Ticket Management</button>
+      <button class="tab-btn active" data-tab="ticketsTab">Ticket Management (<span id="tabTicketCount">0</span>)</button>
       <button class="tab-btn" data-tab="settingsTab">System Settings</button>
       <button class="tab-btn" data-tab="membersTab">Members & Teams</button>
     </div>
@@ -103,6 +103,7 @@
               <option value="Medium">Medium</option>
               <option value="Low">Low</option>
             </select>
+            <button type="button" class="btn-secondary" id="resetFiltersBtn" style="padding: 7px 12px; font-size: 13px;" title="Reset all filters">↺ Reset</button>
             <button type="button" class="btn-secondary" id="exportCsvBtn" style="padding: 7px 12px; font-size: 13px;" title="Export visible tickets as CSV">📥 Export CSV</button>
           </div>
         </div>

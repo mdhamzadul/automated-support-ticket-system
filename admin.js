@@ -7,6 +7,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const membersCountBadge = document.getElementById('membersCountBadge');
   const statusFilter = document.getElementById('statusFilter');
   const priorityFilter = document.getElementById('priorityFilter');
+  const resetFiltersBtn = document.getElementById('resetFiltersBtn');
+  const tabTicketCount = document.getElementById('tabTicketCount');
   const exportCsvBtn = document.getElementById('exportCsvBtn');
   const refreshBtn = document.getElementById('refreshBtn');
   const logoutBtn = document.getElementById('logoutBtn');
@@ -152,6 +154,14 @@ document.addEventListener('DOMContentLoaded', () => {
   if (memberSearch) memberSearch.addEventListener('input', renderMembers);
   statusFilter.addEventListener('change', renderTickets);
   priorityFilter.addEventListener('change', renderTickets);
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener('click', () => {
+      ticketSearch.value = '';
+      statusFilter.value = 'ALL';
+      priorityFilter.value = 'ALL';
+      renderTickets();
+    });
+  }
 
   // Add Member Modal events
   if (openAddMemberBtn && addMemberModal) {
@@ -265,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (processTasksCountEl) processTasksCountEl.textContent = processCount;
     if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
     if (closedCountEl) closedCountEl.textContent = closedCount;
+    if (tabTicketCount) tabTicketCount.textContent = tickets.length;
     if (avgRatingEl) avgRatingEl.textContent = avgDisplay;
     if (reviewCountNotice) reviewCountNotice.textContent = `(${ratedTickets.length} verified review${ratedTickets.length === 1 ? '' : 's'})`;
   }
