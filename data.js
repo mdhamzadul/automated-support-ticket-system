@@ -980,7 +980,7 @@ const DataStore = {
     const theme = this.getTheme();
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.setAttribute('data-theme', theme);
-      const toggleBtn = document.getElementById('themeToggleBtn');
+      const toggleBtn = (typeof document.getElementById === 'function') ? document.getElementById('themeToggleBtn') : null;
       if (toggleBtn) {
         toggleBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
         toggleBtn.title = theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';

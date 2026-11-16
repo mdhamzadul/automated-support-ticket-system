@@ -6,16 +6,13 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
 
 ## 🚀 Key Features
 
-### 1. 🔐 Simple & Role-Based Authentication (`index.html`)
-- Clean, responsive login interface with zero external dependencies.
-- **Role Selection:** Switch between Administrator and Member accounts.
-- **10 Pre-Registered Members:** Quick-pick dropdown to sign in as any of the 10 team members (`alex@company.com`, `sarah@company.com`, `david@company.com`, `nadia@company.com`, `tariq@company.com`, `maya@company.com`, `liam@company.com`, `sofia@company.com`, `rafiq@company.com`, `chloe@company.com`).
-- **Dark / Light Mode Toggle (`🌙 / ☀️`):** Synced across all portals.
-
 ### 1. 🔐 Authentication & Multi-Role Profile Switcher (`index.html`)
 - **Dual-Profile Fast Login Switcher:** 1-click tab toggle between **🛡️ Admin Team (4 Specialists)** and **👤 Members (10 Accounts)**.
-- Pre-filled demo credentials, email-based role auto-detection, and password visibility toggle (`👁️ / 🙈`).
-- Dark & Light theme synchronization across portals.
+- **Admin Team Profiles (4 Specialists):** Quick-login as `Md Hamzadul Islam` (Super Admin), `MD. Deloyer Hossain` (Lead Support Engineer), `Rafiq Ahmed` (DevOps & Cloud), or `Tariq Hasan` (Hardware Specialist).
+- **10 Pre-Registered Members:** Quick-pick dropdown to sign in as any of the 10 team members (`alex@company.com`, `sarah@company.com`, `david@company.com`, `nadia@company.com`, `tariq@company.com`, `maya@company.com`, `liam@company.com`, `sofia@company.com`, `rafiq@company.com`, `chloe@company.com`).
+- **Role Selection & Auto-Detection:** Automatically detects administrator accounts and switches portal destination accordingly.
+- **Dark / Light Mode Toggle (`🌙 / ☀️`):** Synced across all portals in real-time.
+- Pre-filled credentials, password visibility toggle (`👁️ / 🙈`), and session persistence.
 
 ### 2. 🛡️ Admin Operations Dashboard (`admin-dashboard.html`)
 - **Multi-Admin Profile & Personalized Portal:** Displays active logged-in administrator (`Md Hamzadul Islam`, `MD. Deloyer Hossain`, `Rafiq Ahmed`, or `Tariq Hasan`) with personalized avatar initials, designation, and color themes.
