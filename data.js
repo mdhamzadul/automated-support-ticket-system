@@ -2,18 +2,66 @@
 const STORAGE_KEYS = {
   TICKETS: 'support_tickets_data',
   MEMBERS: 'support_members_data',
+  ADMINS: 'support_admins_data',
   SETTINGS: 'support_system_settings',
   CURRENT_USER: 'support_current_user',
   THEME: 'support_ui_theme',
-  NOTIFICATIONS: 'support_notifications_data'
+  NOTIFICATIONS: 'support_notifications_data',
+  ASSIGN_INDEX: 'support_round_robin_index'
 };
 
 // 48 hours in milliseconds (2 days)
 const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 
+// Default System Administrators & Support Engineers
+const DEFAULT_ADMINS = [
+  {
+    id: 'ADM-01',
+    name: 'Md Hamzadul Islam',
+    email: 'hamzadul@support.com',
+    role: 'Super Admin',
+    specialty: 'System Architecture & Escalations',
+    avatar: 'HI',
+    color: '#991b1b',
+    bg: '#fee2e2'
+  },
+  {
+    id: 'ADM-02',
+    name: 'MD. Deloyer Hossain',
+    email: 'deloyer@support.com',
+    role: 'Lead Support Engineer',
+    specialty: 'Software & Billing Operations',
+    avatar: 'DH',
+    color: '#075985',
+    bg: '#e0f2fe'
+  },
+  {
+    id: 'ADM-03',
+    name: 'Rafiq Ahmed',
+    email: 'rafiq@support.com',
+    role: 'DevOps & Cloud Specialist',
+    specialty: 'Network, VPN & Infrastructure',
+    avatar: 'RA',
+    color: '#15803d',
+    bg: '#dcfce7'
+  },
+  {
+    id: 'ADM-04',
+    name: 'Tariq Hasan',
+    email: 'tariq@support.com',
+    role: 'Hardware Support Specialist',
+    specialty: 'Hardware, Equipment & Devices',
+    avatar: 'TH',
+    color: '#854d0e',
+    bg: '#fef9c3'
+  }
+];
+
 const SUPPORT_TECHNICIANS = [
-  'Rafiq Ahmed (DevOps & IT)',
-  'Tariq Hasan (Backend Engineering)',
+  'Md Hamzadul Islam (Super Admin)',
+  'MD. Deloyer Hossain (Lead Support Engineer)',
+  'Rafiq Ahmed (DevOps & Cloud Specialist)',
+  'Tariq Hasan (Hardware Support Specialist)',
   'Admin Support Team'
 ];
 
@@ -221,6 +269,7 @@ const DEFAULT_SETTINGS = {
   systemName: 'Support Desk',
   supportEmail: 'support@company.com',
   autoAssign: true,
+  routingStrategy: 'least-workload', // 'least-workload' | 'round-robin' | 'specialization'
   emailNotifications: true,
   allowMemberRegistration: true,
   slaHoursHigh: 4,
@@ -235,6 +284,9 @@ const DataStore = {
     }
     if (!localStorage.getItem(STORAGE_KEYS.MEMBERS)) {
       localStorage.setItem(STORAGE_KEYS.MEMBERS, JSON.stringify(DEFAULT_MEMBERS));
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.ADMINS)) {
+      localStorage.setItem(STORAGE_KEYS.ADMINS, JSON.stringify(DEFAULT_ADMINS));
     }
     if (!localStorage.getItem(STORAGE_KEYS.SETTINGS)) {
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(DEFAULT_SETTINGS));
@@ -373,19 +425,134 @@ const DataStore = {
   },
 
   getTechnicians() {
-    return SUPPORT_TECHNICIANS;
+    const admins = this.getAdmins();
+    return [
+      ...admins.map(a => `${a.name} (${a.role})`),
+      'Admin Support Team'
+    ];
+  },
+
+  getAdmins() {
+    this.init();
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEYS.ADMINS)) || DEFAULT_ADMINS;
+    } catch (e) {
+      return DEFAULT_ADMINS;
+    }
+  },
+
+  saveAdmins(admins) {
+    localStorage.setItem(STORAGE_KEYS.ADMINS, JSON.stringify(admins));
+  },
+
+  findAdminByEmail(email) {
+    if (!email) return null;
+    const clean = email.trim().toLowerCase();
+    return this.getAdmins().find(a => a.email.toLowerCase() === clean);
   },
 
   getAutoAssignee(category) {
     const settings = this.getSettings();
-    if (!settings.autoAssign) return 'Unassigned';
-    if (category === 'Network' || category === 'Hardware') {
-      return 'Rafiq Ahmed (DevOps & IT)';
+    if (!settings.autoAssign) {
+      return {
+        name: 'Unassigned',
+        admin: null,
+        strategy: 'Manual Routing',
+        explanation: 'Auto-assignment is disabled in system settings. Ticket awaiting admin triage.'
+      };
     }
-    if (category === 'Software' || category === 'Account & Access') {
-      return 'Tariq Hasan (Backend Engineering)';
+
+    const admins = this.getAdmins();
+    if (!admins.length) {
+      return {
+        name: 'Admin Support Team',
+        admin: null,
+        strategy: 'Default Team',
+        explanation: 'Routed to central admin support team.'
+      };
     }
-    return 'Admin Support Team';
+
+    const tickets = this.getTickets();
+    const strategy = settings.routingStrategy || 'least-workload';
+
+    // 1. Least-Workload (Load Balancing): Assign to admin with lowest active workload
+    if (strategy === 'least-workload') {
+      const loadMap = {};
+      admins.forEach(a => { loadMap[a.id] = 0; });
+
+      tickets.forEach(t => {
+        if (t.status === 'Pending' || t.status === 'In Progress') {
+          const matched = admins.find(a => t.assignedTo && t.assignedTo.includes(a.name));
+          if (matched) {
+            loadMap[matched.id] = (loadMap[matched.id] || 0) + 1;
+          }
+        }
+      });
+
+      const sorted = [...admins].sort((a, b) => (loadMap[a.id] || 0) - (loadMap[b.id] || 0));
+      const chosen = sorted[0];
+      const count = loadMap[chosen.id] || 0;
+
+      return {
+        name: `${chosen.name} (${chosen.role})`,
+        admin: chosen,
+        strategy: 'Load Balancing (Least Workload)',
+        explanation: `Auto-assigned via Load Balancing to ${chosen.name} (currently has lowest active load: ${count} ticket${count === 1 ? '' : 's'}).`
+      };
+    }
+
+    // 2. Round-Robin: Sequential rotation across admins
+    if (strategy === 'round-robin') {
+      let currentIndex = parseInt(localStorage.getItem(STORAGE_KEYS.ASSIGN_INDEX) || '0', 10);
+      if (isNaN(currentIndex) || currentIndex >= admins.length || currentIndex < 0) {
+        currentIndex = 0;
+      }
+      const chosen = admins[currentIndex];
+      const nextIndex = (currentIndex + 1) % admins.length;
+      localStorage.setItem(STORAGE_KEYS.ASSIGN_INDEX, String(nextIndex));
+
+      return {
+        name: `${chosen.name} (${chosen.role})`,
+        admin: chosen,
+        strategy: 'Round-Robin Sequential',
+        explanation: `Auto-assigned via Round-Robin rotation (Slot ${currentIndex + 1} of ${admins.length} to ${chosen.name}).`
+      };
+    }
+
+    // 3. Category & Skill Specialization:
+    if (strategy === 'specialization') {
+      let chosen = admins[0];
+      let reason = 'System Architecture & General Escalations';
+
+      if (category === 'Network') {
+        chosen = admins.find(a => a.specialty.includes('Network') || a.name.includes('Rafiq')) || admins[2] || admins[0];
+        reason = 'DevOps & Network Infrastructure expertise';
+      } else if (category === 'Hardware') {
+        chosen = admins.find(a => a.specialty.includes('Hardware') || a.name.includes('Tariq')) || admins[3] || admins[0];
+        reason = 'Hardware & Equipment Maintenance expertise';
+      } else if (category === 'Account & Access' || category === 'Billing') {
+        chosen = admins.find(a => a.specialty.includes('Billing') || a.name.includes('Deloyer')) || admins[1] || admins[0];
+        reason = 'Software, Accounts & Billing Operations specialization';
+      } else {
+        chosen = admins.find(a => a.specialty.includes('Architecture') || a.name.includes('Hamzadul')) || admins[0];
+        reason = 'System Architecture & Software Engineering expertise';
+      }
+
+      return {
+        name: `${chosen.name} (${chosen.role})`,
+        admin: chosen,
+        strategy: `Domain Specialization (${category})`,
+        explanation: `Auto-assigned via Skill Specialization to ${chosen.name} (${reason}).`
+      };
+    }
+
+    const fallback = admins[0];
+    return {
+      name: `${fallback.name} (${fallback.role})`,
+      admin: fallback,
+      strategy: 'Standard Routing',
+      explanation: `Auto-assigned to ${fallback.name}.`
+    };
   },
 
   createTicket(data) {
@@ -396,7 +563,9 @@ const DataStore = {
     } while (tickets.some(t => t.id === newId));
     const formattedDate = this.formatNow();
     const category = data.category || 'General';
-    const assigned = this.getAutoAssignee(category);
+    const assignment = this.getAutoAssignee(category);
+    const assignedName = typeof assignment === 'object' ? assignment.name : assignment;
+    const assignAudit = typeof assignment === 'object' && assignment.explanation ? assignment.explanation : `Auto-routed to ${assignedName}.`;
 
     const newTicket = {
       id: newId,
@@ -407,7 +576,7 @@ const DataStore = {
       description: data.description,
       memberEmail: data.memberEmail || 'alex@company.com',
       memberName: data.memberName || 'Alex Rivera',
-      assignedTo: assigned,
+      assignedTo: assignedName,
       createdAt: formattedDate,
       updatedAt: formattedDate,
       resolvedAt: null,
@@ -418,7 +587,7 @@ const DataStore = {
       feedback: null,
       auditTrail: [
         { action: 'Ticket Created', by: data.memberName || 'Alex Rivera', role: 'member', time: formattedDate, detail: `Submitted issue in category: ${category} with priority: ${data.priority || 'Medium'}.` },
-        { action: 'Technician Assigned', by: 'System Engine', role: 'admin', time: formattedDate, detail: `Auto-routed to ${assigned}.` }
+        { action: 'Technician Assigned', by: 'System Decision Engine', role: 'admin', time: formattedDate, detail: assignAudit }
       ]
     };
 
@@ -428,10 +597,10 @@ const DataStore = {
     // Notify admins of new ticket
     this.addNotification({
       title: 'New Support Ticket Created',
-      message: `${newTicket.memberName} submitted ${newTicket.id} ("${newTicket.title}").`,
+      message: `${newTicket.memberName} submitted ${newTicket.id} ("${newTicket.title}"). ${assignAudit}`,
       ticketId: newTicket.id,
       targetRole: 'admin',
-      targetEmail: null
+      targetEmail: assignment.admin ? assignment.admin.email : null
     });
 
     return newTicket;

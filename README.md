@@ -12,12 +12,24 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
 - **10 Pre-Registered Members:** Quick-pick dropdown to sign in as any of the 10 team members (`alex@company.com`, `sarah@company.com`, `david@company.com`, `nadia@company.com`, `tariq@company.com`, `maya@company.com`, `liam@company.com`, `sofia@company.com`, `rafiq@company.com`, `chloe@company.com`).
 - **Dark / Light Mode Toggle (`🌙 / ☀️`):** Synced across all portals.
 
+### 1. 🔐 Authentication & Multi-Role Profile Switcher (`index.html`)
+- **Dual-Profile Fast Login Switcher:** 1-click tab toggle between **🛡️ Admin Team (4 Specialists)** and **👤 Members (10 Accounts)**.
+- Pre-filled demo credentials, email-based role auto-detection, and password visibility toggle (`👁️ / 🙈`).
+- Dark & Light theme synchronization across portals.
+
 ### 2. 🛡️ Admin Operations Dashboard (`admin-dashboard.html`)
+- **Multi-Admin Profile & Personalized Portal:** Displays active logged-in administrator (`Md Hamzadul Islam`, `MD. Deloyer Hossain`, `Rafiq Ahmed`, or `Tariq Hasan`) with personalized avatar initials, designation, and color themes.
+- **"Assigned To Me" Quick Filter:** Dedicated stat card filtering tickets assigned directly to the logged-in administrator.
+- **Intelligent Auto-Assignment Decision Engine:**
+  - **Load Balancing (Least Workload - Default):** Automatically assigns new tickets to the technician with the fewest active tickets.
+  - **Round-Robin (Sequential Cycling):** Distributes tickets equally in rotation (`Admin 1 ➔ Admin 2 ➔ Admin 3 ➔ Admin 4`).
+  - **Domain Specialization:** Routes by technical expertise (Software, Hardware, Network, Billing/Access).
+- **Administrators & Engineering Team Directory:** Live overview of all 4 admins showing current active workload, specialized domain, and system access.
 - **Visual Analytics with Chart.js:**
   - **Tickets by Category (Doughnut Chart):** Real-time distribution across Network, Hardware, Software, Account & Access, Billing.
   - **Technician Workload & Performance (Bar Chart):** Active vs. Resolved distribution per support engineer.
 - **In-App Notification Center (🔔):** Live alert bell with unread badge counter, ticket jump links, and mark-all-as-read.
-- **Workflow Overview Cards:** Clickable stat cards for **Pending**, **Process Tasks**, **Resolved (48h Window)**, and **All-Time Finished**.
+- **Workflow Overview Cards:** Clickable stat cards for **Pending**, **Process Tasks**, **Assigned To Me**, **Resolved (48h Window)**, and **All-Time Finished**.
 - **Ticket Management & Technician Assignment:**
   - Search by keyword, ID, requester, or category, and filter by status (`Pending`, `In Process`, `Resolved`, `Closed`) or priority.
   - Assign tickets to support technicians (`Rafiq Ahmed`, `Tariq Hasan`, `Admin Support Team`) or let the Auto-Assignment engine route by category.
@@ -82,7 +94,10 @@ No build tools, Node.js, or backend servers are required!
 
 ## 🧪 Demo Credentials
 
-| Role | Email / Username | Password | Default Portal |
+| Role / Name | Email | Password | Specialty / Access |
 | :--- | :--- | :--- | :--- |
-| **Admin** | `admin@support.com` | `admin123` | [`admin-dashboard.html`](admin-dashboard.html) |
-| **Member (10 accounts)** | `alex@company.com` *(or any of the 10 members)* | `password123` | [`member-dashboard.html`](member-dashboard.html) |
+| **🛡️ Md Hamzadul Islam** *(Super Admin)* | `hamzadul@support.com` | `admin123` | System Architecture & Escalations |
+| **🛡️ MD. Deloyer Hossain** *(Lead Engineer)* | `deloyer@support.com` | `admin123` | Software & Billing Operations |
+| **🛡️ Rafiq Ahmed** *(DevOps Specialist)* | `rafiq@support.com` | `admin123` | Network, VPN & Infrastructure |
+| **🛡️ Tariq Hasan** *(Hardware Specialist)* | `tariq@support.com` | `admin123` | Hardware & Equipment Maintenance |
+| **👤 Member Portal (10 Accounts)** | `alex@company.com` *(or choose from dropdown)* | `password123` | Standard Member Ticket Portal |

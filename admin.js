@@ -35,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Stat Card Elements
   const pendingCountEl = document.getElementById('pendingTicketsCount');
   const processTasksCountEl = document.getElementById('processTasksCount');
+  const myAssignedTicketsCountEl = document.getElementById('myAssignedTicketsCount');
   const resolvedCountEl = document.getElementById('resolvedTicketsCount');
   const closedCountEl = document.getElementById('closedTicketsCount');
   const avgRatingEl = document.getElementById('avgRating');
@@ -43,8 +44,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Stat Cards (clickable shortcuts)
   const cardPending = document.getElementById('cardPending');
   const cardProcess = document.getElementById('cardProcess');
+  const cardMyTickets = document.getElementById('cardMyTickets');
   const cardResolved = document.getElementById('cardResolved');
   const cardClosed = document.getElementById('cardClosed');
+  const adminsTableBody = document.getElementById('adminsTableBody');
 
   // Modal Elements
   const ticketModal = document.getElementById('ticketModal');
@@ -78,12 +81,33 @@ document.addEventListener('DOMContentLoaded', () => {
   const settingSystemName = document.getElementById('settingSystemName');
   const settingSupportEmail = document.getElementById('settingSupportEmail');
   const settingAutoAssign = document.getElementById('settingAutoAssign');
+  const settingRoutingStrategy = document.getElementById('settingRoutingStrategy');
   const settingNotifications = document.getElementById('settingNotifications');
   const settingAllowReg = document.getElementById('settingAllowReg');
   const settingSlaHigh = document.getElementById('settingSlaHigh');
   const settingSlaMed = document.getElementById('settingSlaMed');
   const settingSlaLow = document.getElementById('settingSlaLow');
   const saveSlaBtn = document.getElementById('saveSlaBtn');
+
+  // Admin Profile Badges
+  const adminUserAvatar = document.getElementById('adminUserAvatar');
+  const adminUserName = document.getElementById('adminUserName');
+  const adminUserRole = document.getElementById('adminUserRole');
+
+  const currentAdmin = DataStore.getCurrentUser();
+  const activeAdminName = (currentAdmin && currentAdmin.role === 'admin' && currentAdmin.name) ? currentAdmin.name : 'Md Hamzadul Islam';
+  const activeAdminRole = (currentAdmin && currentAdmin.title) ? currentAdmin.title : 'Super Admin';
+  const activeAdminAvatar = (currentAdmin && currentAdmin.avatar) ? currentAdmin.avatar : 'HI';
+  const activeAdminBg = (currentAdmin && currentAdmin.bg) ? currentAdmin.bg : '#fee2e2';
+  const activeAdminColor = (currentAdmin && currentAdmin.color) ? currentAdmin.color : '#991b1b';
+
+  if (adminUserName) adminUserName.textContent = activeAdminName;
+  if (adminUserRole) adminUserRole.textContent = activeAdminRole;
+  if (adminUserAvatar) {
+    adminUserAvatar.textContent = activeAdminAvatar;
+    adminUserAvatar.style.backgroundColor = activeAdminBg;
+    adminUserAvatar.style.color = activeAdminColor;
+  }
 
   let activeTicketId = null;
   let categoryChartInstance = null;
@@ -148,6 +172,18 @@ document.addEventListener('DOMContentLoaded', () => {
       switchTab('ticketsTab');
       statusFilter.value = 'In Progress';
       renderTickets();
+    });
+  }
+
+  if (cardMyTickets) {
+    cardMyTickets.addEventListener('click', () => {
+      switchTab('ticketsTab');
+      const searchKey = activeAdminName.split(' ')[0] || 'Admin';
+      ticketSearch.value = searchKey;
+      statusFilter.value = 'ALL';
+      priorityFilter.value = 'ALL';
+      renderTickets();
+      showToast(`Showing tickets assigned to ${activeAdminName}`);
     });
   }
 
@@ -297,6 +333,9 @@ document.addEventListener('DOMContentLoaded', () => {
     settingSystemName.value = settings.systemName;
     settingSupportEmail.value = settings.supportEmail;
     settingAutoAssign.checked = settings.autoAssign;
+    if (settingRoutingStrategy && settings.routingStrategy) {
+      settingRoutingStrategy.value = settings.routingStrategy;
+    }
     settingNotifications.checked = settings.emailNotifications;
     settingAllowReg.checked = settings.allowMemberRegistration;
     settingSlaHigh.value = settings.slaHoursHigh || 4;
@@ -309,6 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
       systemName: settingSystemName.value.trim(),
       supportEmail: settingSupportEmail.value.trim(),
       autoAssign: settingAutoAssign.checked,
+      routingStrategy: settingRoutingStrategy ? settingRoutingStrategy.value : 'least-workload',
       emailNotifications: settingNotifications.checked,
       allowMemberRegistration: settingAllowReg.checked,
       slaHoursHigh: Math.max(1, Number(settingSlaHigh.value) || 4),
@@ -351,8 +391,14 @@ document.addEventListener('DOMContentLoaded', () => {
       ? `${(ratedTickets.reduce((sum, t) => sum + t.feedback.rating, 0) / ratedTickets.length).toFixed(1)} ★`
       : 'No ratings yet';
 
+    const myAssignedCount = tickets.filter(t =>
+      (t.status === 'Pending' || t.status === 'In Progress') &&
+      t.assignedTo && (t.assignedTo.includes(activeAdminName) || (activeAdminRole === 'Super Admin' && t.assignedTo.includes('Admin Support Team')))
+    ).length;
+
     if (pendingCountEl) pendingCountEl.textContent = pendingCount;
     if (processTasksCountEl) processTasksCountEl.textContent = processCount;
+    if (myAssignedTicketsCountEl) myAssignedTicketsCountEl.textContent = myAssignedCount;
     if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
     if (closedCountEl) closedCountEl.textContent = closedCount;
     if (tabTicketCount) tabTicketCount.textContent = tickets.length;
@@ -651,6 +697,52 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
+    // 1. Render Admin Engineering Team
+    if (adminsTableBody) {
+      const admins = DataStore.getAdmins();
+      const adminWorkloads = {};
+      admins.forEach(a => { adminWorkloads[a.name] = 0; });
+
+      tickets.forEach(t => {
+        if (t.status === 'Pending' || t.status === 'In Progress') {
+          admins.forEach(a => {
+            if (t.assignedTo && t.assignedTo.includes(a.name)) {
+              adminWorkloads[a.name] = (adminWorkloads[a.name] || 0) + 1;
+            }
+          });
+        }
+      });
+
+      adminsTableBody.innerHTML = admins.map(a => {
+        const load = adminWorkloads[a.name] || 0;
+        const isCurrent = a.email.toLowerCase() === (currentAdmin && currentAdmin.email ? currentAdmin.email.toLowerCase() : 'hamzadul@support.com');
+        return `
+          <tr style="${isCurrent ? 'background: rgba(37, 99, 235, 0.06);' : ''}">
+            <td>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <div class="user-avatar" style="width:34px; height:34px; font-size:12px; font-weight:700; border-radius:50%; display:flex; align-items:center; justify-content:center; background:${a.bg || '#fee2e2'}; color:${a.color || '#991b1b'};">
+                  ${escapeHtml(a.avatar || 'AD')}
+                </div>
+                <div>
+                  <strong style="color:var(--text-dark);">${escapeHtml(a.name)}</strong>
+                  ${isCurrent ? '<span class="brand-badge admin" style="margin-left:6px; font-size:10px;">You (Active)</span>' : ''}
+                </div>
+              </div>
+            </td>
+            <td><strong style="color:#2563eb;">${escapeHtml(a.role)}</strong></td>
+            <td style="font-size:12.5px;">${escapeHtml(a.email)}</td>
+            <td><span style="font-size:12px; color:var(--text-muted);">${escapeHtml(a.specialty)}</span></td>
+            <td>
+              <span class="badge ${load === 0 ? 'badge-resolved' : 'badge-process'}">
+                ${load} active task${load === 1 ? '' : 's'}
+              </span>
+            </td>
+            <td><span class="brand-badge member" style="background:#ecfdf5; color:#065f46;">Full Access</span></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
     if (membersCountBadge) {
       membersCountBadge.textContent = registeredMembers.length;
     }
@@ -810,9 +902,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const text = modalReplyInput.value.trim();
     if (!text) return;
 
-    const assignedTech = modalAssignSelect && modalAssignSelect.value !== 'Unassigned' ? modalAssignSelect.value : 'Support Team';
+    const sender = `${activeAdminName} (${activeAdminRole})`;
     const updated = DataStore.addComment(activeTicketId, {
-      sender: assignedTech,
+      sender,
       role: 'admin',
       text
     });

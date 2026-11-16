@@ -39,10 +39,10 @@
 
       <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Switch Theme">🌙</button>
       <div class="user-profile">
-        <div class="user-avatar" style="background:#fee2e2; color:#991b1b;">AD</div>
+        <div class="user-avatar" id="adminUserAvatar" style="background:#fee2e2; color:#991b1b;">HI</div>
         <div class="user-info">
-          <span class="user-name">Administrator</span>
-          <span class="user-role">Super Admin</span>
+          <span class="user-name" id="adminUserName">Md Hamzadul Islam</span>
+          <span class="user-role" id="adminUserRole">Super Admin</span>
         </div>
       </div>
       <button class="btn-logout" id="logoutBtn">Log Out</button>
@@ -76,6 +76,13 @@
         <div class="stat-details">
           <div class="stat-number" id="processTasksCount">0</div>
           <div class="stat-label">Process Tasks</div>
+        </div>
+      </div>
+      <div class="stat-card clickable" id="cardMyTickets" title="Click to view tickets assigned to your active profile" style="border-left: 3px solid #2563eb;">
+        <div class="stat-icon blue">🎯</div>
+        <div class="stat-details">
+          <div class="stat-number" id="myAssignedTicketsCount">0</div>
+          <div class="stat-label">Assigned To Me</div>
         </div>
       </div>
       <div class="stat-card clickable" id="cardResolved" title="Click to view resolved tickets">
@@ -203,8 +210,19 @@
               <label class="switch-label">
                 <input type="checkbox" id="settingAutoAssign">
                 <span class="switch-slider"></span>
-                <span class="switch-label-title">Enable Smart Auto-Assignment (Route by ticket category)</span>
+                <span class="switch-label-title">Enable Smart Auto-Assignment Engine</span>
               </label>
+            </div>
+            <div class="form-group" style="margin-top: 14px;">
+              <label for="settingRoutingStrategy" style="font-size: 13px; font-weight: 600;">Multi-Admin Routing & Assignment Decision Algorithm</label>
+              <select id="settingRoutingStrategy" style="width: 100%; padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 6px; font-size: 13px; background: var(--bg-card); color: var(--text-dark);">
+                <option value="least-workload">⚖️ Load Balancing / Least Workload (Assigns to Admin with fewest active tickets - Recommended)</option>
+                <option value="round-robin">🔄 Round-Robin (Cycles through Admins sequentially 1 ➔ 2 ➔ 3 ➔ 4 ➔ 1)</option>
+                <option value="specialization">🎯 Domain Specialization (Routes by technical skill & department)</option>
+              </select>
+              <small style="color: var(--text-muted); font-size: 11.5px; display: block; margin-top: 4px;">
+                Determines how new tickets are assigned when multiple administrators/engineers are active.
+              </small>
             </div>
             <div class="form-group">
               <label class="switch-label">
@@ -252,9 +270,35 @@
 
     <!-- Tab 3: Members Directory -->
     <section id="membersTab" class="tab-pane">
+      <!-- Admin Team Card -->
+      <div class="content-card" style="margin-bottom: 24px;">
+        <div class="card-header-bar">
+          <h2>🛡️ Administrators & Technical Support Engineers (4)</h2>
+          <span style="font-size: 12.5px; color: var(--text-muted);">Active multi-admin rotation team</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Admin Profile</th>
+                <th>Designation / Role</th>
+                <th>Email Address</th>
+                <th>Specialized Domain</th>
+                <th>Current Active Load</th>
+                <th>System Access</th>
+              </tr>
+            </thead>
+            <tbody id="adminsTableBody">
+              <!-- Dynamically populated from DEFAULT_ADMINS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Company Members Card -->
       <div class="content-card">
         <div class="card-header-bar">
-          <h2>Registered Members & Teams (<span id="membersCountBadge">0</span>)</h2>
+          <h2>👤 Registered Company Members (<span id="membersCountBadge">0</span>)</h2>
           <div class="filters-bar">
             <input type="text" id="memberSearch" class="search-input" placeholder="Search name, email, department...">
             <button class="btn-primary" id="openAddMemberBtn" style="padding: 7px 14px; font-size: 13px;">➕ Add Member</button>

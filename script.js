@@ -12,9 +12,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const loginAdminQuickBtn = document.getElementById('loginAdminQuickBtn');
   const loginMemberQuickBtn = document.getElementById('loginMemberQuickBtn');
   const quickMemberSelect = document.getElementById('quickMemberSelect');
+  const quickAdminSelect = document.getElementById('quickAdminSelect');
+  const tabAdminBtn = document.getElementById('tabAdminBtn');
+  const tabMemberBtn = document.getElementById('tabMemberBtn');
+  const adminPickerContainer = document.getElementById('adminPickerContainer');
+  const memberPickerContainer = document.getElementById('memberPickerContainer');
   const themeToggleBtn = document.getElementById('themeToggleBtn');
 
-  // Load configured brand title, theme, and members if set
+  // Load configured brand title, theme, admins, and members if set
   if (typeof DataStore !== 'undefined') {
     DataStore.applyTheme();
     if (themeToggleBtn) {
@@ -25,6 +30,20 @@ document.addEventListener('DOMContentLoaded', () => {
       brandTitle.textContent = settings.systemName;
     }
 
+    // Populate Admins
+    if (quickAdminSelect) {
+      const admins = DataStore.getAdmins();
+      quickAdminSelect.innerHTML = admins.map(a =>
+        `<option value="${a.email}">${a.name} (${a.role}) - ${a.specialty}</option>`
+      ).join('');
+
+      quickAdminSelect.addEventListener('change', () => {
+        roleSelect.value = 'admin';
+        emailInput.value = quickAdminSelect.value;
+      });
+    }
+
+    // Populate Members
     if (quickMemberSelect) {
       const members = DataStore.getMembers();
       quickMemberSelect.innerHTML = members.map(m =>
@@ -36,13 +55,58 @@ document.addEventListener('DOMContentLoaded', () => {
         emailInput.value = quickMemberSelect.value;
       });
     }
+
+    // Role Tab Switching on Login Page
+    function showAdminTab() {
+      if (tabAdminBtn) tabAdminBtn.classList.add('active');
+      if (tabMemberBtn) tabMemberBtn.classList.remove('active');
+      if (adminPickerContainer) adminPickerContainer.style.display = 'block';
+      if (memberPickerContainer) memberPickerContainer.style.display = 'none';
+      roleSelect.value = 'admin';
+      emailInput.value = quickAdminSelect && quickAdminSelect.value ? quickAdminSelect.value : 'hamzadul@support.com';
+    }
+
+    function showMemberTab() {
+      if (tabMemberBtn) tabMemberBtn.classList.add('active');
+      if (tabAdminBtn) tabAdminBtn.classList.remove('active');
+      if (memberPickerContainer) memberPickerContainer.style.display = 'block';
+      if (adminPickerContainer) adminPickerContainer.style.display = 'none';
+      roleSelect.value = 'member';
+      emailInput.value = quickMemberSelect && quickMemberSelect.value ? quickMemberSelect.value : 'alex@company.com';
+    }
+
+    if (tabAdminBtn) tabAdminBtn.addEventListener('click', showAdminTab);
+    if (tabMemberBtn) tabMemberBtn.addEventListener('click', showMemberTab);
+
+    // Initial default sync
+    if (roleSelect.value === 'admin') {
+      showAdminTab();
+    } else {
+      // Keep admin tab as first view or member
+      if (quickAdminSelect && quickAdminSelect.value) {
+        emailInput.value = quickAdminSelect.value;
+        roleSelect.value = 'admin';
+      }
+    }
   }
 
-  // Update default email when role changes
+  // Update default email when role changes manually
   roleSelect.addEventListener('change', () => {
     if (roleSelect.value === 'admin') {
-      emailInput.value = 'admin@support.com';
+      if (tabAdminBtn && tabMemberBtn) {
+        tabAdminBtn.classList.add('active');
+        tabMemberBtn.classList.remove('active');
+        if (adminPickerContainer) adminPickerContainer.style.display = 'block';
+        if (memberPickerContainer) memberPickerContainer.style.display = 'none';
+      }
+      emailInput.value = quickAdminSelect && quickAdminSelect.value ? quickAdminSelect.value : 'hamzadul@support.com';
     } else {
+      if (tabAdminBtn && tabMemberBtn) {
+        tabMemberBtn.classList.add('active');
+        tabAdminBtn.classList.remove('active');
+        if (memberPickerContainer) memberPickerContainer.style.display = 'block';
+        if (adminPickerContainer) adminPickerContainer.style.display = 'none';
+      }
       emailInput.value = quickMemberSelect && quickMemberSelect.value ? quickMemberSelect.value : 'alex@company.com';
     }
   });
@@ -57,8 +121,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // Quick 1-click access
   loginAdminQuickBtn.addEventListener('click', () => {
     roleSelect.value = 'admin';
-    emailInput.value = 'admin@support.com';
-    submitLogin('admin', 'admin@support.com');
+    const selectedEmail = quickAdminSelect && quickAdminSelect.value ? quickAdminSelect.value : 'hamzadul@support.com';
+    emailInput.value = selectedEmail;
+    submitLogin('admin', selectedEmail);
   });
 
   loginMemberQuickBtn.addEventListener('click', () => {
@@ -87,9 +152,12 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Auto-detect role from email if user typed admin
-    if (email.toLowerCase().includes('admin')) {
-      role = 'admin';
+    // Auto-detect role from email if user typed admin email or matched admin list
+    if (typeof DataStore !== 'undefined') {
+      const isAdminMatch = DataStore.findAdminByEmail(email);
+      if (isAdminMatch || email.toLowerCase().includes('admin')) {
+        role = 'admin';
+      }
     }
 
     submitLogin(role, email);
@@ -99,25 +167,48 @@ document.addEventListener('DOMContentLoaded', () => {
     submitBtn.disabled = true;
     submitBtn.textContent = 'Authenticating...';
 
-    let userName = role === 'admin' ? 'Administrator' : 'Member User';
-    if (role !== 'admin' && typeof DataStore !== 'undefined') {
-      const matched = DataStore.findMemberByEmail(email);
-      if (matched) {
-        userName = matched.name;
+    let userName = 'Administrator';
+    let userTitle = 'Super Admin';
+    let userAvatar = 'AD';
+    let userBg = '#fee2e2';
+    let userColor = '#991b1b';
+
+    if (role === 'admin' && typeof DataStore !== 'undefined') {
+      const matchedAdmin = DataStore.findAdminByEmail(email);
+      if (matchedAdmin) {
+        userName = matchedAdmin.name;
+        userTitle = matchedAdmin.role;
+        userAvatar = matchedAdmin.avatar || 'AD';
+        userBg = matchedAdmin.bg || '#fee2e2';
+        userColor = matchedAdmin.color || '#991b1b';
       } else {
-        // Fallback name from email prefix
+        userName = 'Md Hamzadul Islam';
+        userTitle = 'Super Admin';
+        userAvatar = 'HI';
+      }
+    } else if (role !== 'admin' && typeof DataStore !== 'undefined') {
+      const matchedMember = DataStore.findMemberByEmail(email);
+      if (matchedMember) {
+        userName = matchedMember.name;
+        userTitle = matchedMember.role;
+      } else {
         const prefix = email.split('@')[0];
         userName = prefix.charAt(0).toUpperCase() + prefix.slice(1);
+        userTitle = 'Member';
       }
     }
 
-    showAlert(`Logging in as ${role === 'admin' ? 'Administrator' : userName}...`, 'success');
+    showAlert(`Logging in as ${userName} (${userTitle})...`, 'success');
 
     if (typeof DataStore !== 'undefined') {
       DataStore.setCurrentUser({
         email: email,
         name: userName,
-        role: role
+        role: role,
+        title: userTitle,
+        avatar: userAvatar,
+        bg: userBg,
+        color: userColor
       });
     }
 
