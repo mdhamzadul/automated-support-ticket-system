@@ -65,16 +65,20 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
 
 ```text
 Automated Support Ticket System/
-├── index.html              # Login page with role-based routing & member picker
-├── style.css               # Styling for login interface (Light & Dark mode)
-├── script.js               # Login logic, member lookup & redirection
-├── admin-dashboard.html    # Admin portal (Tickets, Charts, Notifications, Settings, SLA, Members)
-├── admin.js                # Admin logic, Chart.js analytics, SLA, CSV export, Print & Audit trail
-├── member-dashboard.html   # Member portal (Tickets, Smart Auto-Help, Notifications, attachments)
-├── member.js               # Member logic, timeline, replies, smart suggestions, reopen & ratings
-├── dashboard.css           # Shared responsive styling (Charts, Notifications, Timeline, Light & Dark mode)
-├── data.js                 # Central state manager, notifications, audit trail, auto-close & SLA engine
-└── README.md               # Project documentation
+├── index.html                  # Login page with role-based routing & member picker
+├── style.css                   # Styling for login interface (Light & Dark mode)
+├── script.js                   # Login logic, member lookup & redirection
+├── admin-dashboard.html        # Admin portal (Tickets, Charts, Notifications, Settings, SLA, Members)
+├── admin.js                    # Admin logic, Chart.js analytics, SLA, CSV export, Print & Audit trail
+├── member-dashboard.html       # Member portal (Tickets, Smart Auto-Help, Notifications, attachments)
+├── member.js                   # Member logic, timeline, replies, smart suggestions, reopen & ratings
+├── dashboard.css               # Shared responsive styling (Charts, Notifications, Timeline, Light & Dark mode)
+├── data.js                     # Central state manager, notifications, audit trail, auto-close & SLA engine
+├── SRS_AND_ERD.docx            # Detailed Software Requirement Specification & ERD (Word)
+├── SRS_AND_ERD.pdf             # Software Requirement Specification & ERD (PDF)
+├── Startup_Idea_Proposal.docx  # CSE 3292 Startup Idea Proposal (Word)
+├── Startup_Idea_Proposal.pdf   # CSE 3292 Startup Idea Proposal (PDF)
+└── README.md                   # Project documentation
 ```
 
 ---
