@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const brandTitle = document.getElementById('brandTitle');
   const logoutBtn = document.getElementById('logoutBtn');
   const themeToggleBtn = document.getElementById('themeToggleBtn');
+  const soundToggleBtn = document.getElementById('soundToggleBtn');
   const tabButtons = document.querySelectorAll('.tab-btn');
   const tabPanes = document.querySelectorAll('.tab-pane');
   const toast = document.getElementById('toast');
@@ -77,15 +78,33 @@ document.addEventListener('DOMContentLoaded', () => {
   const reactivateTicketSummary = document.getElementById('reactivateTicketSummary');
   const reactivateReason = document.getElementById('reactivateReason');
 
+  // Knowledge Base Elements
+  const kbSearchInput = document.getElementById('kbSearchInput');
+  const kbCategoryFilters = document.getElementById('kbCategoryFilters');
+  const kbArticlesGrid = document.getElementById('kbArticlesGrid');
+  let currentKbCategory = 'ALL';
+
   let activeFeedbackTicketId = null;
   let activeReactivateTicketId = null;
 
   // Initialize
   DataStore.applyTheme();
+  DataStore.applySoundButtonState('soundToggleBtn');
+
   if (themeToggleBtn) {
     themeToggleBtn.addEventListener('click', () => DataStore.toggleTheme());
   }
+
+  if (soundToggleBtn) {
+    soundToggleBtn.addEventListener('click', () => {
+      const enabled = DataStore.toggleSound();
+      DataStore.applySoundButtonState('soundToggleBtn');
+      showToast(enabled ? '🔊 Audio chime alerts enabled' : '🔇 Audio chime alerts muted');
+    });
+  }
+
   initSettings();
+  initKnowledgeBaseListeners();
   renderDashboard();
   initMemberNotifications();
 
@@ -238,6 +257,62 @@ document.addEventListener('DOMContentLoaded', () => {
     renderStats();
     renderActiveTicketsList();
     renderOlderTickets();
+    renderKnowledgeBase();
+  }
+
+  function initKnowledgeBaseListeners() {
+    if (kbSearchInput) {
+      kbSearchInput.addEventListener('input', renderKnowledgeBase);
+    }
+    if (kbCategoryFilters) {
+      kbCategoryFilters.querySelectorAll('.kb-cat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          kbCategoryFilters.querySelectorAll('.kb-cat-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentKbCategory = btn.dataset.cat || 'ALL';
+          renderKnowledgeBase();
+        });
+      });
+    }
+  }
+
+  function renderKnowledgeBase() {
+    if (!kbArticlesGrid) return;
+    const query = kbSearchInput ? kbSearchInput.value.trim() : '';
+    const articles = DataStore.getKnowledgeBase(query, currentKbCategory);
+
+    if (!articles.length) {
+      kbArticlesGrid.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align:center; padding: 40px 20px; color:#64748b;">
+          <div style="font-size:32px; margin-bottom:8px;">🔍</div>
+          <h4 style="margin:0 0 6px 0;">No matching articles found</h4>
+          <p style="font-size:12.5px; margin:0; color:var(--text-muted);">Try searching with different keywords or select 'All'.</p>
+        </div>
+      `;
+      return;
+    }
+
+    kbArticlesGrid.innerHTML = articles.map(art => `
+      <div class="kb-card">
+        <div class="kb-header">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="ticket-tag-pill" style="font-size:11px;">${escapeHtml(art.category)}</span>
+            <span style="font-size:11px; color:#94a3b8;">Article #${escapeHtml(art.id)}</span>
+          </div>
+          <h4 style="font-size:15px; margin-top:8px; color:var(--text-dark);">${escapeHtml(art.title)}</h4>
+        </div>
+        <div class="kb-body" style="padding:14px 16px;">
+          <p style="font-size:13px; color:var(--text-muted); line-height:1.5; white-space:pre-line; margin-bottom:10px;">
+            ${escapeHtml(art.content)}
+          </p>
+          ${(art.tags && art.tags.length) ? `
+            <div style="display:flex; flex-wrap:wrap; gap:4px;">
+              ${art.tags.map(t => `<span class="ticket-tag-pill" style="font-size:10.5px;">#${escapeHtml(t)}</span>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `).join('');
   }
 
   function renderStats() {
@@ -314,6 +389,11 @@ document.addEventListener('DOMContentLoaded', () => {
               <span style="font-size:12px; font-weight:700; color:var(--primary); margin-right:8px;">${ticket.id}</span>
               <span class="badge ${ticket.status === 'In Progress' ? 'badge-progress' : 'badge-open'}">${ticket.status === 'In Progress' ? 'In Process' : 'Pending'}</span>
               <h3 style="font-size: 16px; margin-top: 6px;">${escapeHtml(ticket.title)}</h3>
+              ${(Array.isArray(ticket.tags) && ticket.tags.length) ? `
+                <div style="margin-top: 6px; display:flex; flex-wrap:wrap; gap:4px;">
+                  ${ticket.tags.map(t => `<span class="ticket-tag-pill">${escapeHtml(t)}</span>`).join('')}
+                </div>
+              ` : ''}
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
               <span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority} Priority</span>
@@ -489,6 +569,11 @@ document.addEventListener('DOMContentLoaded', () => {
           <td>
             <div style="font-weight:600;">${escapeHtml(ticket.title)}</div>
             <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 48))}...</div>
+            ${(Array.isArray(ticket.tags) && ticket.tags.length) ? `
+              <div style="margin-top: 3px; display:flex; flex-wrap:wrap; gap:3px;">
+                ${ticket.tags.map(t => `<span class="ticket-tag-pill" style="font-size:10.5px;">${escapeHtml(t)}</span>`).join('')}
+              </div>
+            ` : ''}
           </td>
           <td><span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span></td>
           <td>
@@ -675,6 +760,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const category = document.getElementById('ticketCategory').value;
     const priority = document.getElementById('ticketPriority').value;
     const description = ticketDescriptionInput.value.trim();
+    const ticketTagsInput = document.getElementById('ticketTagsInput');
+    const tags = ticketTagsInput && ticketTagsInput.value
+      ? ticketTagsInput.value.split(',').map(s => s.trim()).filter(Boolean)
+      : [];
 
     if (!title || !description) return;
 
@@ -683,6 +772,7 @@ document.addEventListener('DOMContentLoaded', () => {
       category,
       priority,
       description,
+      tags,
       memberEmail,
       memberName,
       attachment: pendingAttachmentDataUrl

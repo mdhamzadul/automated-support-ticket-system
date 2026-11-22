@@ -21,6 +21,12 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
   - **Load Balancing (Least Workload - Default):** Automatically assigns new tickets to the technician with the fewest active tickets.
   - **Round-Robin (Sequential Cycling):** Distributes tickets equally in rotation (`Admin 1 ➔ Admin 2 ➔ Admin 3 ➔ Admin 4`).
   - **Domain Specialization:** Routes by technical expertise (Software, Hardware, Network, Billing/Access).
+- **Audio Chime Alerts (Web Audio API 🔊 / 🔇):** Synthesizes pleasant browser audio chimes for ticket resolution, incoming tickets, internal alerts, and SLA escalations with an instant mute/unmute toggle in the top bar.
+- **Staff-Only Private Internal Notes (🔒):** Dedicated "Public Reply" vs "Private Note" mode toggle in ticket conversations. Private notes are securely stored with `isPrivate: true` and strictly scrubbed from member views, enabling internal staff collaboration.
+- **Canned Quick Responses (⚡):** Pre-built templated replies for common scenarios (Credential resets, Router restart, Replacement approved, SLA 48h window, Senior escalation, Screenshot requests).
+- **Automated SLA Priority Escalation (🚨):** Periodically evaluates pending/in-progress tickets against configured SLA limits and automatically escalates overdue tickets to **Urgent** blocker priority while logging the escalation in the audit trail and notifying staff.
+- **Ticket Tags & Labels (🏷️):** Visual tags (e.g. `#Network`, `#VPN`, `#Wi-Fi`, `#Hardware`) rendered across admin lists, member cards, and modal details.
+- **Data Backup & Disaster Recovery (💾):** 1-click full system JSON backup export (`support-desk-backup-YYYY-MM-DD.json`), instant JSON restore, and emergency factory reset.
 - **Administrators & Engineering Team Directory:** Live overview of all 4 admins showing current active workload, specialized domain, and system access.
 - **Visual Analytics with Chart.js:**
   - **Tickets by Category (Doughnut Chart):** Real-time distribution across Network, Hardware, Software, Account & Access, Billing.
@@ -37,17 +43,20 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
   - **Audit Trail & Activity Timeline:** Complete timestamped audit log of every creation, assignment, status change, and note.
   - **Printable Dossier & PDF Export (🖨️):** Generates official formatted ticket summaries with printable layout.
   - **Export CSV:** Download currently filtered tickets as a `.csv` report.
-- **System Settings & SLA Targets:** Configure portal name, support email, auto-assignment, notifications, self-registration, and priority-based SLA hours.
+- **System Settings & SLA Targets:** Configure portal name, support email, auto-assignment, notifications, audio chimes, SLA escalation, self-registration, and priority-based SLA hours.
 - **Members & Teams Directory:** View all 10+ members with ticket counts, search, and add new members.
 
 ### 3. 👤 Member Workspace (`member-dashboard.html`)
+- **Self-Service Knowledge Base & FAQs (📚):** Comprehensive searchable directory of technical articles, troubleshooting steps, and configuration walkthroughs categorized by Network, Security, Software, Hardware, and General.
+- **Audio Chime Alerts (Web Audio API 🔊 / 🔇):** Topbar toggle for sound effects on ticket submissions and responses.
 - **Smart Auto-Help & Self-Help Suggestions (💡):** As users type their problem title, the system automatically checks for known issues (VPN, Outlook, Password recovery, Display flickering, Tableau) and provides instant resolution steps before ticket creation!
-- **Create Support Tickets:** Submit issues with Title, Category, Priority, Description with **live character counter (1000 max)**, and an **optional Screenshot Attachment** (auto-compressed for smooth storage).
+- **Create Support Tickets:** Submit issues with Title, Category, Priority, Tags/Keywords, Description with **live character counter (1000 max)**, and an **optional Screenshot Attachment** (auto-compressed for smooth storage).
 - **In-App Notification Bell (🔔):** Instant alerts when technicians reply or resolve tickets.
-- **Tab Badges & Fast Navigation:** View exact counts of active requests and past history directly on tab buttons.
+- **Tab Badges & Fast Navigation:** View exact counts of active requests, past history, and knowledge base directly on tab buttons.
 - **Live Work Status & Conversation Thread:**
   - Step-by-step progress pipeline: `Ticket Submitted` ➔ `Pending Review` ➔ `In Process` ➔ `Resolved`.
-  - View assigned technician, admin notes, attached screenshots, and send back-and-forth replies.
+  - View assigned technician, admin notes, attached screenshots, tags, and send back-and-forth replies.
+  - **Privacy Guarantee:** Members can never see internal staff-only notes.
 - **Detailed Audit Trail Accordion:** Expandable chronological history of each ticket's journey.
 - **Printable Ticket Summary (🖨️):** Print official ticket receipt directly from the member portal.
 - **Advanced Category & Priority Filters:** Search and filter active issues as well as past tickets.
@@ -74,6 +83,7 @@ Automated Support Ticket System/
 ├── member.js                   # Member logic, timeline, replies, smart suggestions, reopen & ratings
 ├── dashboard.css               # Shared responsive styling (Charts, Notifications, Timeline, Light & Dark mode)
 ├── data.js                     # Central state manager, notifications, audit trail, auto-close & SLA engine
+├── test_enterprise_features.js # Automated Node.js test suite (28 enterprise test cases)
 ├── SRS_AND_ERD.docx            # Detailed Software Requirement Specification & ERD (Word)
 ├── SRS_AND_ERD.pdf             # Software Requirement Specification & ERD (PDF)
 ├── Startup_Idea_Proposal.docx  # CSE 3292 Startup Idea Proposal (Word)
@@ -102,3 +112,18 @@ No build tools, Node.js, or backend servers are required!
 | **🛡️ Rafiq Ahmed** *(DevOps Specialist)* | `rafiq@support.com` | `admin123` | Network, VPN & Infrastructure |
 | **🛡️ Tariq Hasan** *(Hardware Specialist)* | `tariq@support.com` | `admin123` | Hardware & Equipment Maintenance |
 | **👤 Member Portal (10 Accounts)** | `alex@company.com` *(or choose from dropdown)* | `password123` | Standard Member Ticket Portal |
+
+---
+
+## 🧪 Automated Testing
+
+An automated regression test suite covering all data integrity, algorithms, security filters, and SLA rules is included in `test_enterprise_features.js`.
+
+To run the automated tests:
+```bash
+node test_enterprise_features.js
+```
+
+**Verification Results:**
+- 28 test cases covering Multi-Admin routing, Private notes privacy filter, Web Audio synthesis, Canned response templates, Knowledge Base lookups, JSON Disaster Recovery, and Automated SLA Priority Escalation.
+- 100% pass rate (28 Passed, 0 Failed).

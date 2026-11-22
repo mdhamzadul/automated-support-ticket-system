@@ -37,6 +37,7 @@
         </div>
       </div>
 
+      <button type="button" class="sound-toggle-btn" id="soundToggleBtn" title="Toggle Audio Chime Alerts">🔊</button>
       <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Switch Theme">🌙</button>
       <div class="user-profile">
         <div class="user-avatar" id="adminUserAvatar" style="background:#fee2e2; color:#991b1b;">HI</div>
@@ -233,6 +234,20 @@
             </div>
             <div class="form-group">
               <label class="switch-label">
+                <input type="checkbox" id="settingSound">
+                <span class="switch-slider"></span>
+                <span class="switch-label-title">Enable Audio Chime Alerts (Web Audio API)</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label class="switch-label">
+                <input type="checkbox" id="settingAutoEscalate">
+                <span class="switch-slider"></span>
+                <span class="switch-label-title">Enable Automated SLA Priority Escalation</span>
+              </label>
+            </div>
+            <div class="form-group">
+              <label class="switch-label">
                 <input type="checkbox" id="settingAllowReg">
                 <span class="switch-slider"></span>
                 <span class="switch-label-title">Allow Open Member Self-Registration</span>
@@ -263,6 +278,19 @@
           <button type="button" class="btn-primary" id="saveSlaBtn" style="margin-top: 6px;">Save SLA Targets</button>
           <div class="feedback-box" style="margin-top:16px;">
             <strong>System Health:</strong> Automated SLA monitoring is active and highlights overdue tickets in real time.
+          </div>
+
+          <hr style="margin: 32px 0 24px 0; border: none; border-top: 1px solid var(--border);">
+
+          <h3 style="font-size: 15px; margin-bottom: 6px;">💾 Data Backup & Disaster Recovery</h3>
+          <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px;">Export entire system state (tickets, comments, staff, activity logs, settings) to a JSON file, or restore from a backup.</p>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <button type="button" class="btn-primary" id="exportBackupBtn">📥 Download JSON Backup</button>
+            <label class="btn-secondary" style="margin: 0; cursor: pointer; display: inline-flex; align-items: center;">
+              📤 Restore from Backup
+              <input type="file" id="importBackupFile" accept=".json" style="display: none;">
+            </label>
+            <button type="button" class="btn-danger" id="factoryResetBtn">⚠️ Factory Reset System</button>
           </div>
         </div>
       </div>
@@ -370,6 +398,10 @@
           <div id="modalTicketPriority" style="padding: 4px 0;"></div>
         </div>
         <div class="form-group">
+          <label>Ticket Tags / Labels</label>
+          <div id="modalTagsContainer" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;"></div>
+        </div>
+        <div class="form-group">
           <label for="modalAdminNote">Technician / Admin Note (Visible to Member)</label>
           <textarea id="modalAdminNote" rows="2" placeholder="Optional update or resolution note for the member..."></textarea>
         </div>
@@ -385,6 +417,19 @@
         <div class="form-group">
           <label>Conversation & Replies</label>
           <div id="modalCommentsThread" class="comment-thread"></div>
+
+          <!-- Quick Canned Response & Reply Mode Selector -->
+          <div class="canned-wrapper" style="margin-bottom: 8px;">
+            <select id="cannedSelect" class="canned-select">
+              <option value="">⚡ Insert Quick Canned Response...</option>
+            </select>
+          </div>
+
+          <div class="reply-mode-tabs" style="margin-bottom: 8px;">
+            <button type="button" class="reply-mode-btn public active" id="replyModePublic">💬 Public Reply (Visible to Member)</button>
+            <button type="button" class="reply-mode-btn private" id="replyModePrivate">🔒 Private Note (Staff Only)</button>
+          </div>
+
           <div style="display:flex; gap:8px;">
             <input type="text" id="modalReplyInput" placeholder="Write a reply to the member..." style="flex:1;">
             <button type="button" class="btn-secondary" id="modalSendReplyBtn">Send Reply</button>

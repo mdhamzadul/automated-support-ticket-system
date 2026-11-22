@@ -35,6 +35,7 @@
         </div>
       </div>
 
+      <button type="button" class="sound-toggle-btn" id="soundToggleBtn" title="Toggle Sound Alerts">🔊</button>
       <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Switch Theme">🌙</button>
       <div class="user-profile">
         <div class="user-avatar" style="background:#dbeafe; color:#1e40af;">AR</div>
@@ -91,6 +92,7 @@
     <div class="tabs-nav">
       <button class="tab-btn active" data-tab="activeTicketsPane">Current Work & Status (<span id="memberActiveTabCount">0</span>)</button>
       <button class="tab-btn" data-tab="olderTicketsPane">Older Tickets & History (<span id="memberOlderTabCount">0</span>)</button>
+      <button class="tab-btn" data-tab="kbTab">📚 Knowledge Base & FAQ</button>
     </div>
 
     <!-- Tab 1: Current Work & Status -->
@@ -160,6 +162,32 @@
         </div>
       </div>
     </section>
+
+    <!-- Tab 3: Knowledge Base & FAQ -->
+    <section id="kbTab" class="tab-pane">
+      <div class="content-card">
+        <div class="card-header-bar">
+          <div>
+            <h2>📚 Self-Service Knowledge Base & FAQs</h2>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0;">Instant answers to common technical questions and setup guides.</p>
+          </div>
+          <div class="filters-bar">
+            <input type="text" id="kbSearchInput" class="search-input" placeholder="Search guides, errors, solutions...">
+            <div id="kbCategoryFilters" style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="tab-btn active kb-cat-btn" data-cat="ALL" style="padding:6px 12px; font-size:12px;">All</button>
+              <button type="button" class="tab-btn kb-cat-btn" data-cat="Network" style="padding:6px 12px; font-size:12px;">Network</button>
+              <button type="button" class="tab-btn kb-cat-btn" data-cat="Security" style="padding:6px 12px; font-size:12px;">Security</button>
+              <button type="button" class="tab-btn kb-cat-btn" data-cat="Software" style="padding:6px 12px; font-size:12px;">Software</button>
+              <button type="button" class="tab-btn kb-cat-btn" data-cat="Hardware" style="padding:6px 12px; font-size:12px;">Hardware</button>
+              <button type="button" class="tab-btn kb-cat-btn" data-cat="General" style="padding:6px 12px; font-size:12px;">General</button>
+            </div>
+          </div>
+        </div>
+        <div id="kbArticlesGrid" class="kb-grid" style="padding: 18px 20px;">
+          <!-- Dynamically populated from DataStore.getKnowledgeBase() -->
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Create New Ticket Modal -->
@@ -210,6 +238,10 @@
               <small id="descCharCount" style="color:var(--text-light); font-size:12px;">0 / 1000</small>
             </div>
             <textarea id="ticketDescription" rows="4" maxlength="1000" placeholder="Please specify steps to reproduce, error codes, and what you've tried so far..." required></textarea>
+          </div>
+          <div class="form-group">
+            <label for="ticketTagsInput">Tags / Keywords (Optional, comma-separated)</label>
+            <input type="text" id="ticketTagsInput" placeholder="e.g. VPN, Chrome, Windows, Urgent">
           </div>
           <div class="form-group">
             <label for="ticketAttachment">Attach Screenshot (Optional)</label>

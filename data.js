@@ -7,7 +7,8 @@ const STORAGE_KEYS = {
   CURRENT_USER: 'support_current_user',
   THEME: 'support_ui_theme',
   NOTIFICATIONS: 'support_notifications_data',
-  ASSIGN_INDEX: 'support_round_robin_index'
+  ASSIGN_INDEX: 'support_round_robin_index',
+  SOUND: 'support_sound_enabled'
 };
 
 // 48 hours in milliseconds (2 days)
@@ -94,6 +95,60 @@ const SMART_SOLUTIONS = [
   }
 ];
 
+// Canned quick response templates for technicians & admins
+const CANNED_RESPONSES = [
+  { id: 'cr1', title: '🔑 Credential Reset Link', text: 'We have dispatched a secure password and credential reset link to your registered email address. Please follow the link within 24 hours to regain access.' },
+  { id: 'cr2', title: '🔄 Restart Workstation & Router', text: 'Please restart your workstation and power-cycle your network equipment (router/modem). Test connectivity again after 2 minutes.' },
+  { id: 'cr3', title: '📦 Hardware Replacement Approved', text: 'Your hardware replacement request has been approved by IT Management. The replacement equipment is being prepared for dispatch.' },
+  { id: 'cr4', title: '⚡ Senior Engineering Escalation', text: 'We have escalated this issue to our senior infrastructure specialists for deep diagnostics. You will receive an update within 2 hours.' },
+  { id: 'cr5', title: '✅ Resolved & 48h Window', text: 'This issue has been addressed and marked as Resolved. You have a 48-hour verification window to reopen if the problem resurfaces.' },
+  { id: 'cr6', title: '📸 Screenshot & Details Request', text: 'To help us troubleshoot effectively, could you please provide a screenshot of the error message along with the exact steps to reproduce it?' }
+];
+
+// Self-Service Knowledge Base / FAQ Articles
+const KNOWLEDGE_BASE_ARTICLES = [
+  {
+    id: 'kb-1',
+    category: 'Network',
+    title: 'VPN Connecting / Intermittent Disconnection Fix',
+    icon: '🌐',
+    summary: 'Fix frequent disconnects, authentication timeouts, and DNS gateway errors on corporate VPN.',
+    content: '1. Open Command Prompt as Administrator and run `ipconfig /flushdns` followed by `ipconfig /renew`.\n2. In Windows Network Connections, right click your Wi-Fi/Ethernet adapter, select Properties, and uncheck "Internet Protocol Version 6 (IPv6)".\n3. Log into auth.company.com to ensure your corporate SSO token has not expired.\n4. If using home Wi-Fi, ensure UDP port 500 and port 4500 are not blocked by router firewall.'
+  },
+  {
+    id: 'kb-2',
+    category: 'Software',
+    title: 'Outlook Email Search & Indexing Repair',
+    icon: '✉️',
+    summary: 'Restore missing search results, search catalog freeze, and mailbox synchronization.',
+    content: '1. In Outlook, navigate to File > Options > Search.\n2. Click "Indexing Options" then click "Advanced".\n3. Under Troubleshooting, click "Rebuild" to regenerate the Windows Search catalog (takes 10-15 mins).\n4. Restart Outlook once indexing status indicates complete.'
+  },
+  {
+    id: 'kb-3',
+    category: 'Account & Access',
+    title: 'Self-Service Password & 2FA Recovery',
+    icon: '🔑',
+    summary: 'Unlock your company account and reset password without waiting for admin approval.',
+    content: '1. Visit identity.company.com/recovery on any mobile or desktop browser.\n2. Enter your work email and verify your identity using Microsoft/Google Authenticator OTP or backup SMS code.\n3. Create a new strong password (at least 12 characters, including uppercase, lowercase, numbers, and symbols).\n4. After saving, re-authenticate on all local corporate apps.'
+  },
+  {
+    id: 'kb-4',
+    category: 'Hardware',
+    title: 'Dual Monitor & USB-C Dock Troubleshooting',
+    icon: '🖥️',
+    summary: 'Solve external display flickering, black screen on docking station, and resolution issues.',
+    content: '1. In Windows Settings > System > Display > Advanced Display, confirm the refresh rate is set to 60Hz (not 30Hz or 59.9Hz).\n2. Disconnect the USB-C dock power cable for 30 seconds to discharge capacitors, then reconnect.\n3. Ensure display cables (HDMI / DisplayPort) are plugged directly into the dock without daisy-chained USB dongles.\n4. Check Device Manager for any yellow warning icons under Display Adapters.'
+  },
+  {
+    id: 'kb-5',
+    category: 'Billing',
+    title: 'Software License & Tool Access Request Procedure',
+    icon: '💳',
+    summary: 'How to get licenses approved for Tableau, Figma, JetBrains, and GitHub Copilot.',
+    content: '1. Open internal portal at workday.company.com/software-requests.\n2. Select your required software tier and enter your manager’s approval email.\n3. Once your manager approves, the IT license provisioning engine assigns the seat within 2 business hours.\n4. You will receive an activation email directly from the vendor.'
+  }
+];
+
 // Default initial notifications
 const DEFAULT_NOTIFICATIONS = [
   {
@@ -144,6 +199,7 @@ const DEFAULT_TICKETS = [
     id: 'TCK-1001',
     title: 'VPN Connection drops intermittently',
     category: 'Network',
+    tags: ['#Network', '#VPN'],
     priority: 'High',
     status: 'In Progress',
     description: 'Since yesterday afternoon, the corporate VPN keeps disconnecting every 10 minutes when accessing the internal database.',
@@ -157,20 +213,23 @@ const DEFAULT_TICKETS = [
     adminNote: 'Investigating VPN gateway timeout logs.',
     attachment: null,
     comments: [
-      { sender: 'Rafiq Ahmed (DevOps & IT)', role: 'admin', text: 'Checking firewall session timeout settings now.', time: '2026-11-09 11:15' }
+      { sender: 'Rafiq Ahmed (DevOps & IT)', role: 'admin', text: 'Checking firewall session timeout settings now.', time: '2026-11-09 11:15', isPrivate: false },
+      { sender: 'Rafiq Ahmed (DevOps & IT)', role: 'admin', text: 'Internal Staff Note: Gateway session timeout extended from 300s to 1800s. Monitoring logs.', time: '2026-11-09 11:20', isPrivate: true }
     ],
     feedback: null,
     auditTrail: [
       { action: 'Ticket Created', by: 'Alex Rivera', role: 'member', time: '2026-11-08 09:30', detail: 'Initial issue reported: VPN dropping every 10 minutes.' },
       { action: 'Technician Assigned', by: 'System Engine', role: 'admin', time: '2026-11-08 09:31', detail: 'Auto-assigned to Rafiq Ahmed (DevOps & IT).' },
       { action: 'Status Updated', by: 'Rafiq Ahmed', role: 'admin', time: '2026-11-09 11:15', detail: 'Moved to In Progress. Note: Investigating VPN gateway timeout logs.' },
-      { action: 'Admin Reply', by: 'Rafiq Ahmed', role: 'admin', time: '2026-11-09 11:15', detail: 'Checking firewall session timeout settings now.' }
+      { action: 'Admin Reply', by: 'Rafiq Ahmed', role: 'admin', time: '2026-11-09 11:15', detail: 'Checking firewall session timeout settings now.' },
+      { action: 'Internal Note Added', by: 'Rafiq Ahmed', role: 'admin', time: '2026-11-09 11:20', detail: '🔒 [Private Note]: Gateway session timeout extended from 300s to 1800s.' }
     ]
   },
   {
     id: 'TCK-1002',
     title: 'Request access to Financial Reporting Tool',
     category: 'Account & Access',
+    tags: ['#Account', '#Tableau'],
     priority: 'Medium',
     status: 'Pending',
     description: 'Need read and export permissions for Q4 revenue reports on Tableau.',
@@ -194,6 +253,7 @@ const DEFAULT_TICKETS = [
     id: 'TCK-1003',
     title: 'Laptop screen flickers on external monitor',
     category: 'Hardware',
+    tags: ['#Hardware', '#Monitor'],
     priority: 'Low',
     status: 'Resolved',
     description: 'When connected to HDMI dock, display flickers black for 2 seconds. Replaced HDMI cable and updated display driver.',
@@ -207,7 +267,7 @@ const DEFAULT_TICKETS = [
     adminNote: 'Replaced faulty HDMI cable and updated GPU driver.',
     attachment: null,
     comments: [
-      { sender: 'Rafiq Ahmed (DevOps & IT)', role: 'admin', text: 'Cable swapped and driver updated. Please verify over the next 48 hours.', time: '2026-11-09 09:45' }
+      { sender: 'Rafiq Ahmed (DevOps & IT)', role: 'admin', text: 'Cable swapped and driver updated. Please verify over the next 48 hours.', time: '2026-11-09 09:45', isPrivate: false }
     ],
     feedback: {
       rating: 5,
@@ -224,6 +284,7 @@ const DEFAULT_TICKETS = [
     id: 'TCK-1004',
     title: 'Email client search indexing broken',
     category: 'Software',
+    tags: ['#Software', '#Email'],
     priority: 'Medium',
     status: 'Closed',
     description: 'Outlook search returns zero results for emails older than 1 week. Rebuilt search index.',
@@ -272,6 +333,8 @@ const DEFAULT_SETTINGS = {
   routingStrategy: 'least-workload', // 'least-workload' | 'round-robin' | 'specialization'
   emailNotifications: true,
   allowMemberRegistration: true,
+  soundEnabled: true,
+  autoEscalate: true,
   slaHoursHigh: 4,
   slaHoursMedium: 24,
   slaHoursLow: 48
@@ -298,6 +361,7 @@ const DataStore = {
 
   checkAutoClose() {
     try {
+      this.checkSlaEscalation();
       const tickets = JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKETS)) || [];
       let updated = false;
       const now = Date.now();
@@ -382,6 +446,50 @@ const DataStore = {
     };
   },
 
+  checkSlaEscalation() {
+    const settings = this.getSettings();
+    if (settings.autoEscalate === false) return;
+
+    try {
+      const tickets = JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKETS)) || [];
+      let escalatedCount = 0;
+
+      tickets.forEach(ticket => {
+        if (ticket.status === 'Pending' || ticket.status === 'In Progress') {
+          const sla = this.getSlaStatus(ticket);
+          if (sla && sla.isOverdue && ticket.priority !== 'Urgent') {
+            const oldPriority = ticket.priority;
+            ticket.priority = 'Urgent';
+            if (!Array.isArray(ticket.auditTrail)) ticket.auditTrail = [];
+            ticket.auditTrail.unshift({
+              action: '🚨 Auto-Escalated by SLA Engine',
+              by: 'System Automation',
+              role: 'admin',
+              time: this.formatNow(),
+              detail: `SLA breach detected (${sla.label}). Priority automatically escalated from ${oldPriority} to Urgent blocker!`
+            });
+            escalatedCount++;
+
+            this.addNotification({
+              title: `🚨 Urgent SLA Escalation: ${ticket.id}`,
+              message: `Ticket ${ticket.id} ("${ticket.title}") breached SLA and was escalated to Urgent.`,
+              ticketId: ticket.id,
+              targetRole: 'admin',
+              targetEmail: null
+            });
+          }
+        }
+      });
+
+      if (escalatedCount > 0) {
+        localStorage.setItem(STORAGE_KEYS.TICKETS, JSON.stringify(tickets));
+        this.playSound('escalate');
+      }
+    } catch (e) {
+      console.error('Escalation error', e);
+    }
+  },
+
   getTickets() {
     this.init();
     try {
@@ -415,8 +523,15 @@ const DataStore = {
 
   getMemberTickets(memberEmail) {
     const tickets = this.getTickets();
-    if (!memberEmail) return tickets;
-    return tickets.filter(t => t.memberEmail.toLowerCase() === memberEmail.toLowerCase());
+    const filtered = !memberEmail ? tickets : tickets.filter(t => t.memberEmail.toLowerCase() === memberEmail.toLowerCase());
+    return filtered.map(t => {
+      const copy = { ...t };
+      if (Array.isArray(copy.comments)) {
+        // Members must NOT see internal staff private notes!
+        copy.comments = copy.comments.filter(c => !c.isPrivate);
+      }
+      return copy;
+    });
   },
 
   formatNow() {
@@ -571,6 +686,7 @@ const DataStore = {
       id: newId,
       title: data.title,
       category,
+      tags: Array.isArray(data.tags) && data.tags.length ? data.tags : [`#${(category || 'General').replace(/\s+/g, '')}`],
       priority: data.priority || 'Medium',
       status: 'Pending',
       description: data.description,
@@ -603,6 +719,7 @@ const DataStore = {
       targetEmail: assignment.admin ? assignment.admin.email : null
     });
 
+    this.playSound('newTicket');
     return newTicket;
   },
 
@@ -665,6 +782,7 @@ const DataStore = {
           targetRole: 'member',
           targetEmail: ticket.memberEmail
         });
+        this.playSound('resolve');
       } else if (ticket.status === 'Closed') {
         ticket.closedAt = now.toISOString();
         ticket.autoCloseAt = null;
@@ -688,7 +806,7 @@ const DataStore = {
     return null;
   },
 
-  addComment(ticketId, { sender, role, text }) {
+  addComment(ticketId, { sender, role, text, isPrivate }) {
     if (!text || !text.trim()) return null;
     const tickets = this.getTickets();
     const ticket = tickets.find(t => t.id === ticketId);
@@ -698,45 +816,50 @@ const DataStore = {
       ticket.comments = [];
     }
     const time = this.formatNow();
+    const isStaffNote = Boolean(isPrivate);
     const commentObj = {
       sender: sender || (role === 'admin' ? 'Support Team' : 'Member'),
       role: role || 'member',
       text: text.trim(),
-      time
+      time,
+      isPrivate: isStaffNote
     };
     ticket.comments.push(commentObj);
     ticket.updatedAt = time;
 
     if (!Array.isArray(ticket.auditTrail)) ticket.auditTrail = [];
     ticket.auditTrail.unshift({
-      action: `${role === 'admin' ? 'Admin' : 'Member'} Replied`,
+      action: isStaffNote ? 'Internal Note Added' : `${role === 'admin' ? 'Admin' : 'Member'} Replied`,
       by: commentObj.sender,
       role: commentObj.role,
       time,
-      detail: commentObj.text.length > 60 ? `${commentObj.text.substring(0, 60)}...` : commentObj.text
+      detail: (isStaffNote ? '🔒 [Staff Only]: ' : '') + (commentObj.text.length > 60 ? `${commentObj.text.substring(0, 60)}...` : commentObj.text)
     });
 
     this.saveTickets(tickets);
 
-    // Cross-notify
-    if (role === 'admin') {
-      this.addNotification({
-        title: `Reply on ${ticket.id}`,
-        message: `${commentObj.sender}: "${commentObj.text.substring(0, 45)}${commentObj.text.length > 45 ? '...' : ''}"`,
-        ticketId: ticket.id,
-        targetRole: 'member',
-        targetEmail: ticket.memberEmail
-      });
-    } else {
-      this.addNotification({
-        title: `Member Reply on ${ticket.id}`,
-        message: `${commentObj.sender} replied on ticket ${ticket.id}.`,
-        ticketId: ticket.id,
-        targetRole: 'admin',
-        targetEmail: null
-      });
+    // Cross-notify only if public reply!
+    if (!isStaffNote) {
+      if (role === 'admin') {
+        this.addNotification({
+          title: `Reply on ${ticket.id}`,
+          message: `${commentObj.sender}: "${commentObj.text.substring(0, 45)}${commentObj.text.length > 45 ? '...' : ''}"`,
+          ticketId: ticket.id,
+          targetRole: 'member',
+          targetEmail: ticket.memberEmail
+        });
+      } else {
+        this.addNotification({
+          title: `Member Reply on ${ticket.id}`,
+          message: `${commentObj.sender} replied on ticket ${ticket.id}.`,
+          ticketId: ticket.id,
+          targetRole: 'admin',
+          targetEmail: null
+        });
+      }
     }
 
+    this.playSound(isStaffNote ? 'alert' : 'newTicket');
     return ticket;
   },
 
@@ -986,9 +1109,167 @@ const DataStore = {
         toggleBtn.title = theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
       }
     }
+  },
+
+  // Sound Engine (Web Audio API synthesis - zero external audio files needed)
+  getSoundEnabled() {
+    const stored = localStorage.getItem(STORAGE_KEYS.SOUND);
+    if (stored !== null) return stored === 'true';
+    const settings = this.getSettings();
+    return settings && settings.soundEnabled !== false;
+  },
+
+  setSoundEnabled(enabled) {
+    localStorage.setItem(STORAGE_KEYS.SOUND, String(Boolean(enabled)));
+    const settings = this.getSettings();
+    settings.soundEnabled = Boolean(enabled);
+    this.saveSettings(settings);
+    this.applySoundButtonState();
+  },
+
+  toggleSound() {
+    const current = this.getSoundEnabled();
+    this.setSoundEnabled(!current);
+    if (!current) this.playSound('success');
+    return !current;
+  },
+
+  applySoundButtonState() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+    const enabled = this.getSoundEnabled();
+    const btns = document.querySelectorAll('.sound-toggle-btn');
+    if (!btns || typeof btns.forEach !== 'function') return;
+    btns.forEach(btn => {
+      btn.textContent = enabled ? '🔊' : '🔇';
+      btn.title = enabled ? 'Audio Alerts Enabled (Click to Mute)' : 'Audio Alerts Muted (Click to Enable)';
+    });
+  },
+
+  playSound(type) {
+    if (!this.getSoundEnabled()) return;
+    try {
+      if (typeof window === 'undefined') return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+
+      if (type === 'resolve' || type === 'success') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+        osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.35);
+      } else if (type === 'newTicket' || type === 'alert') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.setValueAtTime(659.25, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.3);
+      } else if (type === 'escalate') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, ctx.currentTime);
+        osc.frequency.setValueAtTime(330, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.4);
+      }
+    } catch (e) {
+      // Audio playback can be deferred until user interaction
+    }
+  },
+
+  // Canned Responses
+  getCannedResponses() {
+    return CANNED_RESPONSES;
+  },
+
+  // Knowledge Base
+  getKnowledgeBase(query, category) {
+    let list = KNOWLEDGE_BASE_ARTICLES;
+    if (category && category !== 'ALL') {
+      list = list.filter(a => a.category.toLowerCase() === category.toLowerCase());
+    }
+    if (query && query.trim()) {
+      const q = query.trim().toLowerCase();
+      list = list.filter(a =>
+        a.title.toLowerCase().includes(q) ||
+        a.summary.toLowerCase().includes(q) ||
+        a.content.toLowerCase().includes(q) ||
+        a.category.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  },
+
+  // System Backup, Restore & Factory Reset
+  exportBackup() {
+    this.init();
+    const backupData = {
+      systemVersion: '2.5.0',
+      version: '2.5.0',
+      exportedAt: new Date().toISOString(),
+      tickets: JSON.parse(localStorage.getItem(STORAGE_KEYS.TICKETS) || '[]'),
+      members: JSON.parse(localStorage.getItem(STORAGE_KEYS.MEMBERS) || '[]'),
+      admins: JSON.parse(localStorage.getItem(STORAGE_KEYS.ADMINS) || '[]'),
+      settings: JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS) || '{}'),
+      notifications: JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTIFICATIONS) || '[]')
+    };
+    return JSON.stringify(backupData, null, 2);
+  },
+
+  importBackup(jsonString) {
+    try {
+      const data = JSON.parse(jsonString);
+      if (!data || !Array.isArray(data.tickets)) {
+        throw new Error('Invalid backup schema: missing tickets array.');
+      }
+      if (Array.isArray(data.tickets)) localStorage.setItem(STORAGE_KEYS.TICKETS, JSON.stringify(data.tickets));
+      if (Array.isArray(data.members)) localStorage.setItem(STORAGE_KEYS.MEMBERS, JSON.stringify(data.members));
+      if (Array.isArray(data.admins)) localStorage.setItem(STORAGE_KEYS.ADMINS, JSON.stringify(data.admins));
+      if (data.settings && typeof data.settings === 'object') localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(data.settings));
+      if (Array.isArray(data.notifications)) localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(data.notifications));
+      return { success: true, count: data.tickets.length };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  },
+
+  resetToFactory() {
+    localStorage.removeItem(STORAGE_KEYS.TICKETS);
+    localStorage.removeItem(STORAGE_KEYS.MEMBERS);
+    localStorage.removeItem(STORAGE_KEYS.ADMINS);
+    localStorage.removeItem(STORAGE_KEYS.SETTINGS);
+    localStorage.removeItem(STORAGE_KEYS.NOTIFICATIONS);
+    localStorage.removeItem(STORAGE_KEYS.ASSIGN_INDEX);
+    localStorage.removeItem(STORAGE_KEYS.SOUND);
+    this.init();
+    return true;
   }
 };
 
 // Initialize right away
 DataStore.init();
 DataStore.applyTheme();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = DataStore;
+}
+if (typeof window !== 'undefined') {
+  window.DataStore = DataStore;
+}
+DataStore.applySoundButtonState();

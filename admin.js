@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const refreshBtn = document.getElementById('refreshBtn');
   const logoutBtn = document.getElementById('logoutBtn');
   const themeToggleBtn = document.getElementById('themeToggleBtn');
+  const soundToggleBtn = document.getElementById('soundToggleBtn');
   const tabButtons = document.querySelectorAll('.tab-btn');
   const tabPanes = document.querySelectorAll('.tab-pane');
   const toast = document.getElementById('toast');
@@ -75,6 +76,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalTimerNotice = document.getElementById('modalTimerNotice');
   const modalCountdownText = document.getElementById('modalCountdownText');
   const modalAuditTimeline = document.getElementById('modalAuditTimeline');
+  const modalTagsContainer = document.getElementById('modalTagsContainer');
+  const cannedSelect = document.getElementById('cannedSelect');
+  const replyModePublic = document.getElementById('replyModePublic');
+  const replyModePrivate = document.getElementById('replyModePrivate');
+  let replyMode = 'public';
 
   // Settings
   const settingsForm = document.getElementById('settingsForm');
@@ -83,11 +89,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const settingAutoAssign = document.getElementById('settingAutoAssign');
   const settingRoutingStrategy = document.getElementById('settingRoutingStrategy');
   const settingNotifications = document.getElementById('settingNotifications');
+  const settingSound = document.getElementById('settingSound');
+  const settingAutoEscalate = document.getElementById('settingAutoEscalate');
   const settingAllowReg = document.getElementById('settingAllowReg');
   const settingSlaHigh = document.getElementById('settingSlaHigh');
   const settingSlaMed = document.getElementById('settingSlaMed');
   const settingSlaLow = document.getElementById('settingSlaLow');
   const saveSlaBtn = document.getElementById('saveSlaBtn');
+
+  // Backup & Recovery
+  const exportBackupBtn = document.getElementById('exportBackupBtn');
+  const importBackupFile = document.getElementById('importBackupFile');
+  const factoryResetBtn = document.getElementById('factoryResetBtn');
 
   // Admin Profile Badges
   const adminUserAvatar = document.getElementById('adminUserAvatar');
@@ -115,12 +128,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Initialize
   DataStore.applyTheme();
+  DataStore.applySoundButtonState('soundToggleBtn');
+
   if (themeToggleBtn) {
     themeToggleBtn.addEventListener('click', () => {
       DataStore.toggleTheme();
       renderCharts();
     });
   }
+
+  if (soundToggleBtn) {
+    soundToggleBtn.addEventListener('click', () => {
+      const enabled = DataStore.toggleSound();
+      DataStore.applySoundButtonState('soundToggleBtn');
+      showToast(enabled ? '🔊 Audio chime alerts enabled' : '🔇 Audio chime alerts muted');
+    });
+  }
+
+  initCannedResponses();
+  initBackupAndRecovery();
   initSettings();
   renderDashboard();
   initNotifications();
@@ -337,6 +363,8 @@ document.addEventListener('DOMContentLoaded', () => {
       settingRoutingStrategy.value = settings.routingStrategy;
     }
     settingNotifications.checked = settings.emailNotifications;
+    if (settingSound) settingSound.checked = (settings.soundEnabled !== false);
+    if (settingAutoEscalate) settingAutoEscalate.checked = (settings.autoEscalate !== false);
     settingAllowReg.checked = settings.allowMemberRegistration;
     settingSlaHigh.value = settings.slaHoursHigh || 4;
     settingSlaMed.value = settings.slaHoursMedium || 24;
@@ -350,15 +378,111 @@ document.addEventListener('DOMContentLoaded', () => {
       autoAssign: settingAutoAssign.checked,
       routingStrategy: settingRoutingStrategy ? settingRoutingStrategy.value : 'least-workload',
       emailNotifications: settingNotifications.checked,
+      soundEnabled: settingSound ? settingSound.checked : true,
+      autoEscalate: settingAutoEscalate ? settingAutoEscalate.checked : true,
       allowMemberRegistration: settingAllowReg.checked,
       slaHoursHigh: Math.max(1, Number(settingSlaHigh.value) || 4),
       slaHoursMedium: Math.max(1, Number(settingSlaMed.value) || 24),
       slaHoursLow: Math.max(1, Number(settingSlaLow.value) || 48)
     };
     DataStore.saveSettings(updated);
+    if (settingSound) {
+      DataStore.setSoundEnabled(settingSound.checked);
+      DataStore.applySoundButtonState('soundToggleBtn');
+    }
     brandTitle.textContent = updated.systemName;
     renderTickets();
     showToast(message || 'System settings updated successfully!');
+  }
+
+  function initCannedResponses() {
+    if (!cannedSelect) return;
+    const canned = DataStore.getCannedResponses();
+    cannedSelect.innerHTML = `<option value="">⚡ Insert Quick Canned Response...</option>` +
+      canned.map(c => `<option value="${escapeHtml(c.text)}">${escapeHtml(c.title)}</option>`).join('');
+  }
+
+  if (cannedSelect) {
+    cannedSelect.addEventListener('change', () => {
+      if (cannedSelect.value && modalReplyInput) {
+        modalReplyInput.value = cannedSelect.value;
+        cannedSelect.selectedIndex = 0;
+        modalReplyInput.focus();
+      }
+    });
+  }
+
+  if (replyModePublic && replyModePrivate) {
+    replyModePublic.addEventListener('click', () => {
+      replyMode = 'public';
+      replyModePublic.classList.add('active');
+      replyModePrivate.classList.remove('active');
+      if (modalReplyInput) modalReplyInput.placeholder = 'Write a reply to the member...';
+    });
+    replyModePrivate.addEventListener('click', () => {
+      replyMode = 'private';
+      replyModePrivate.classList.add('active');
+      replyModePublic.classList.remove('active');
+      if (modalReplyInput) modalReplyInput.placeholder = 'Write a private internal note (visible only to admins/technicians)...';
+    });
+  }
+
+  function initBackupAndRecovery() {
+    if (exportBackupBtn) {
+      exportBackupBtn.addEventListener('click', () => {
+        const jsonStr = DataStore.exportBackup();
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `support-desk-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('System backup downloaded successfully!');
+      });
+    }
+
+    if (importBackupFile) {
+      importBackupFile.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (!confirm('Are you sure you want to restore from this backup? Current data will be replaced.')) {
+          importBackupFile.value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const res = DataStore.importBackup(event.target.result);
+            if (res.success) {
+              showToast('Backup restored successfully!');
+              setTimeout(() => {
+                window.location.reload();
+              }, 800);
+            } else {
+              alert('Failed to restore backup: ' + (res.error || 'Invalid file format'));
+            }
+          } catch (err) {
+            alert('Error reading backup file: ' + err.message);
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    if (factoryResetBtn) {
+      factoryResetBtn.addEventListener('click', () => {
+        if (confirm('⚠️ WARNING: This will reset all tickets, comments, and settings to factory default. Proceed?')) {
+          DataStore.resetToFactory();
+          showToast('System reset to factory defaults.');
+          setTimeout(() => {
+            window.location.reload();
+          }, 800);
+        }
+      });
+    }
   }
 
   settingsForm.addEventListener('submit', (e) => {
@@ -661,12 +785,15 @@ document.addEventListener('DOMContentLoaded', () => {
         commentCount ? `💬 ${commentCount}` : ''
       ].filter(Boolean).join(' &bull; ');
 
+      const tagsHtml = (Array.isArray(ticket.tags) ? ticket.tags : []).map(t => `<span class="ticket-tag-pill">${escapeHtml(t)}</span>`).join(' ');
+
       return `
         <tr>
           <td><strong style="color:var(--primary);">${ticket.id}</strong></td>
           <td>
             <div style="font-weight:600;">${escapeHtml(ticket.title)}</div>
             <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 48))}...${metaBadges ? ` &bull; <span style="color:var(--primary); font-weight:600;">${metaBadges}</span>` : ''}</div>
+            ${tagsHtml ? `<div style="margin-top:4px;">${tagsHtml}</div>` : ''}
           </td>
           <td>
             <div style="font-weight:500;">${escapeHtml(ticket.memberName || 'Member')}</div>
@@ -789,12 +916,20 @@ document.addEventListener('DOMContentLoaded', () => {
       modalCommentsThread.innerHTML = `<div style="font-size:12px; color:#64748b; text-align:center; padding:8px;">No replies yet. Send a message below to update the member.</div>`;
       return;
     }
-    modalCommentsThread.innerHTML = comments.map(c => `
-      <div class="comment-item ${c.role === 'admin' ? 'admin' : 'member'}">
-        <div class="comment-meta">${escapeHtml(c.sender)} &bull; ${escapeHtml(c.time)}</div>
-        <div>${escapeHtml(c.text)}</div>
-      </div>
-    `).join('');
+    modalCommentsThread.innerHTML = comments.map(c => {
+      const isInternal = c.isPrivate === true;
+      const internalClass = isInternal ? 'internal-note' : '';
+      const badgeHtml = isInternal ? `<span class="internal-note-badge">🔒 Staff Internal Note</span>` : '';
+      return `
+        <div class="comment-item ${c.role === 'admin' ? 'admin' : 'member'} ${internalClass}">
+          <div class="comment-meta">
+            ${escapeHtml(c.sender)} &bull; ${escapeHtml(c.time)}
+            ${badgeHtml}
+          </div>
+          <div>${escapeHtml(c.text)}</div>
+        </div>
+      `;
+    }).join('');
     modalCommentsThread.scrollTop = modalCommentsThread.scrollHeight;
   }
 
@@ -837,6 +972,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (modalAdminNote) modalAdminNote.value = ticket.adminNote || '';
     if (modalReplyInput) modalReplyInput.value = '';
     modalTicketPriority.innerHTML = `<span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span> &bull; Category: <strong>${ticket.category}</strong>`;
+
+    // Tags
+    if (modalTagsContainer) {
+      const tags = Array.isArray(ticket.tags) && ticket.tags.length ? ticket.tags : ['General'];
+      modalTagsContainer.innerHTML = tags.map(t => `<span class="ticket-tag-pill">🏷️ ${escapeHtml(t)}</span>`).join('');
+    }
+
+    // Reset reply mode to public
+    replyMode = 'public';
+    if (replyModePublic) replyModePublic.classList.add('active');
+    if (replyModePrivate) replyModePrivate.classList.remove('active');
+    if (modalReplyInput) modalReplyInput.placeholder = 'Write a reply to the member...';
 
     // Attachment preview
     if (modalAttachmentBox && modalAttachmentImg) {
@@ -903,17 +1050,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!text) return;
 
     const sender = `${activeAdminName} (${activeAdminRole})`;
+    const isPrivate = (replyMode === 'private');
     const updated = DataStore.addComment(activeTicketId, {
       sender,
       role: 'admin',
-      text
+      text,
+      isPrivate
     });
     if (updated) {
       modalReplyInput.value = '';
       renderModalComments(updated);
       renderModalAuditTimeline(updated);
       renderTickets();
-      showToast('Reply sent to member.');
+      showToast(isPrivate ? '🔒 Private internal note added.' : 'Reply sent to member.');
     }
   }
 
