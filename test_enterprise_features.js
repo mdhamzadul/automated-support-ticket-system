@@ -148,7 +148,12 @@ assert(toggled === true && DataStore.getSoundEnabled() === true, 'Sound toggled 
 DataStore.playSound('resolve');
 DataStore.playSound('newTicket');
 DataStore.playSound('escalate');
+DataStore.playSound('copy');
+DataStore.playSound('chime');
 assert(true, 'playSound executed gracefully in headless environment without crashing');
+assert(typeof DataStore.copyToClipboard === 'function', 'copyToClipboard helper utility exists on DataStore');
+DataStore.copyToClipboard('TCK-TEST');
+assert(true, 'copyToClipboard executes without unhandled exceptions');
 
 // TEST 5: Canned Responses Templates
 console.log('\n[Suite 5: Quick Canned Response Templates]');

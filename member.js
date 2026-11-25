@@ -386,8 +386,11 @@ document.addEventListener('DOMContentLoaded', () => {
         <div id="ticketCard-${ticket.id}" style="border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 16px; background: var(--bg-card); color: var(--text-dark);">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 8px;">
             <div>
-              <span style="font-size:12px; font-weight:700; color:var(--primary); margin-right:8px;">${ticket.id}</span>
-              <span class="badge ${ticket.status === 'In Progress' ? 'badge-progress' : 'badge-open'}">${ticket.status === 'In Progress' ? 'In Process' : 'Pending'}</span>
+              <div style="display:flex; align-items:center; gap:4px; margin-bottom:2px;">
+                <span style="font-size:12px; font-weight:700; color:var(--primary);">${ticket.id}</span>
+                <button type="button" class="copy-id-btn" onclick="copyTicketId('${ticket.id}', event)" title="Copy Ticket ID">📋</button>
+                <span class="badge ${ticket.status === 'In Progress' ? 'badge-progress' : 'badge-open'}" style="margin-left:4px;">${ticket.status === 'In Progress' ? 'In Process' : 'Pending'}</span>
+              </div>
               <h3 style="font-size: 16px; margin-top: 6px;">${escapeHtml(ticket.title)}</h3>
               ${(Array.isArray(ticket.tags) && ticket.tags.length) ? `
                 <div style="margin-top: 6px; display:flex; flex-wrap:wrap; gap:4px;">
@@ -565,7 +568,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
       return `
         <tr>
-          <td><strong style="color:var(--primary);">${ticket.id}</strong></td>
+          <td>
+            <div style="display:flex; align-items:center; gap:4px;">
+              <strong style="color:var(--primary);">${ticket.id}</strong>
+              <button type="button" class="copy-id-btn" onclick="copyTicketId('${ticket.id}', event)" title="Copy Ticket ID">📋</button>
+            </div>
+          </td>
           <td>
             <div style="font-weight:600;">${escapeHtml(ticket.title)}</div>
             <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 48))}...</div>
@@ -873,6 +881,101 @@ document.addEventListener('DOMContentLoaded', () => {
     renderMemberNotifications();
     switchTab('activeTicketsPane');
     showToast(`Ticket ${id} reactivated to In Process.`);
+  });
+
+  // Copy Ticket ID helper
+  window.copyTicketId = function(ticketId, event) {
+    if (event) event.stopPropagation();
+    DataStore.copyToClipboard(ticketId).then(() => {
+      DataStore.playSound('copy');
+      showToast(`📋 Copied Ticket ID ${ticketId} to clipboard!`);
+    }).catch(() => {
+      showToast(`Copied ${ticketId}`);
+    });
+  };
+
+  // Keyboard Shortcuts Modal Elements
+  const shortcutsModal = document.getElementById('shortcutsModal');
+  const shortcutsToggleBtn = document.getElementById('shortcutsToggleBtn');
+  const closeShortcutsModalBtn = document.getElementById('closeShortcutsModalBtn');
+
+  function openShortcutsModal() {
+    if (shortcutsModal) shortcutsModal.classList.add('active');
+  }
+
+  function closeShortcutsModal() {
+    if (shortcutsModal) shortcutsModal.classList.remove('active');
+  }
+
+  if (shortcutsToggleBtn) shortcutsToggleBtn.addEventListener('click', openShortcutsModal);
+  if (closeShortcutsModalBtn) closeShortcutsModalBtn.addEventListener('click', closeShortcutsModal);
+  if (shortcutsModal) {
+    shortcutsModal.addEventListener('click', (e) => {
+      if (e.target === shortcutsModal) closeShortcutsModal();
+    });
+  }
+
+  // Global Keyboard Shortcuts
+  document.addEventListener('keydown', (e) => {
+    const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+
+    // Escape closes modals
+    if (e.key === 'Escape') {
+      closeCreateModal();
+      closeFeedbackModal();
+      closeReactivateModal();
+      closeShortcutsModal();
+      if (memberNotifDropdown) memberNotifDropdown.classList.remove('show');
+      return;
+    }
+
+    // Ctrl + K or / to focus search
+    if ((e.ctrlKey && e.key.toLowerCase() === 'k') || (e.key === '/' && !isTyping)) {
+      e.preventDefault();
+      const currentSearch = (activeSearchInput && activeSearchInput.offsetParent !== null) ? activeSearchInput : olderSearchInput;
+      if (currentSearch) {
+        currentSearch.focus();
+        currentSearch.select();
+      }
+      return;
+    }
+
+    // Alt + T to toggle theme
+    if (e.altKey && e.key.toLowerCase() === 't') {
+      e.preventDefault();
+      DataStore.toggleTheme();
+      return;
+    }
+
+    // Alt + S to toggle sound
+    if (e.altKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      const enabled = DataStore.toggleSound();
+      DataStore.applySoundButtonState('soundToggleBtn');
+      showToast(enabled ? '🔊 Audio chime alerts enabled' : '🔇 Audio chime alerts muted');
+      return;
+    }
+
+    // Don't trigger single-letter shortcuts when typing in inputs
+    if (isTyping) return;
+
+    // ? to open shortcuts modal
+    if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+      e.preventDefault();
+      if (shortcutsModal && shortcutsModal.classList.contains('active')) {
+        closeShortcutsModal();
+      } else {
+        openShortcutsModal();
+      }
+      return;
+    }
+
+    // N to open new ticket modal
+    if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      openCreateModal();
+      return;
+    }
   });
 
   function showToast(msg) {

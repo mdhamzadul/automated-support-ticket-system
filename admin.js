@@ -789,7 +789,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
       return `
         <tr>
-          <td><strong style="color:var(--primary);">${ticket.id}</strong></td>
+          <td>
+            <div style="display:flex; align-items:center; gap:4px;">
+              <strong style="color:var(--primary);">${ticket.id}</strong>
+              <button type="button" class="copy-id-btn" onclick="copyTicketId('${ticket.id}', event)" title="Copy Ticket ID">📋</button>
+            </div>
+          </td>
           <td>
             <div style="font-weight:600;">${escapeHtml(ticket.title)}</div>
             <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 48))}...${metaBadges ? ` &bull; <span style="color:var(--primary); font-weight:600;">${metaBadges}</span>` : ''}</div>
@@ -1220,6 +1225,110 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast(`Ticket ${id} deleted.`);
     });
   }
+
+  // Copy Ticket ID helper
+  window.copyTicketId = function(ticketId, event) {
+    if (event) event.stopPropagation();
+    DataStore.copyToClipboard(ticketId).then(() => {
+      DataStore.playSound('copy');
+      showToast(`📋 Copied Ticket ID ${ticketId} to clipboard!`);
+    }).catch(() => {
+      showToast(`Copied ${ticketId}`);
+    });
+  };
+
+  const modalCopyIdBtn = document.getElementById('modalCopyIdBtn');
+  if (modalCopyIdBtn) {
+    modalCopyIdBtn.addEventListener('click', () => {
+      if (activeTicketId) window.copyTicketId(activeTicketId);
+    });
+  }
+
+  // Keyboard Shortcuts Modal Elements
+  const shortcutsModal = document.getElementById('shortcutsModal');
+  const shortcutsToggleBtn = document.getElementById('shortcutsToggleBtn');
+  const closeShortcutsModalBtn = document.getElementById('closeShortcutsModalBtn');
+
+  function openShortcutsModal() {
+    if (shortcutsModal) shortcutsModal.classList.add('active');
+  }
+
+  function closeShortcutsModal() {
+    if (shortcutsModal) shortcutsModal.classList.remove('active');
+  }
+
+  if (shortcutsToggleBtn) shortcutsToggleBtn.addEventListener('click', openShortcutsModal);
+  if (closeShortcutsModalBtn) closeShortcutsModalBtn.addEventListener('click', closeShortcutsModal);
+  if (shortcutsModal) {
+    shortcutsModal.addEventListener('click', (e) => {
+      if (e.target === shortcutsModal) closeShortcutsModal();
+    });
+  }
+
+  // Global Keyboard Shortcuts
+  document.addEventListener('keydown', (e) => {
+    const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+
+    // Escape closes modals
+    if (e.key === 'Escape') {
+      closeModal();
+      closeShortcutsModal();
+      if (addMemberModal) addMemberModal.classList.remove('active');
+      if (adminNotifDropdown) adminNotifDropdown.classList.remove('show');
+      return;
+    }
+
+    // Ctrl + K or / to focus search
+    if ((e.ctrlKey && e.key.toLowerCase() === 'k') || (e.key === '/' && !isTyping)) {
+      e.preventDefault();
+      if (ticketSearch) {
+        ticketSearch.focus();
+        ticketSearch.select();
+      }
+      return;
+    }
+
+    // Alt + T to toggle theme
+    if (e.altKey && e.key.toLowerCase() === 't') {
+      e.preventDefault();
+      DataStore.toggleTheme();
+      renderCharts();
+      return;
+    }
+
+    // Alt + S to toggle sound
+    if (e.altKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      const enabled = DataStore.toggleSound();
+      DataStore.applySoundButtonState('soundToggleBtn');
+      showToast(enabled ? '🔊 Audio chime alerts enabled' : '🔇 Audio chime alerts muted');
+      return;
+    }
+
+    // Don't trigger single-letter shortcuts when typing in inputs
+    if (isTyping) return;
+
+    // ? to open shortcuts modal
+    if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+      e.preventDefault();
+      if (shortcutsModal && shortcutsModal.classList.contains('active')) {
+        closeShortcutsModal();
+      } else {
+        openShortcutsModal();
+      }
+      return;
+    }
+
+    // R to refresh
+    if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      renderDashboard();
+      renderNotifications();
+      DataStore.playSound('chime');
+      showToast('Dashboard data refreshed');
+      return;
+    }
+  });
 
   function getStatusClass(status) {
     switch (status) {

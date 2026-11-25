@@ -21,7 +21,16 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
   - **Load Balancing (Least Workload - Default):** Automatically assigns new tickets to the technician with the fewest active tickets.
   - **Round-Robin (Sequential Cycling):** Distributes tickets equally in rotation (`Admin 1 ➔ Admin 2 ➔ Admin 3 ➔ Admin 4`).
   - **Domain Specialization:** Routes by technical expertise (Software, Hardware, Network, Billing/Access).
-- **Audio Chime Alerts (Web Audio API 🔊 / 🔇):** Synthesizes pleasant browser audio chimes for ticket resolution, incoming tickets, internal alerts, and SLA escalations with an instant mute/unmute toggle in the top bar.
+- **Keyboard Shortcuts & Productivity Bar (⌨️):**
+  - Instant shortcuts guide modal accessible via `?` (or `Shift + /`) and the topbar keyboard button (`⌨️`).
+  - `/` or `Ctrl + K`: Instantly focuses and selects the search bar.
+  - `Esc`: Closes any open modal or dropdown.
+  - `R`: Refreshes dashboard data and recalculates SLA metrics with audio chime.
+  - `Alt + T`: Toggles between Dark and Light mode.
+  - `Alt + S`: Toggles audio chime alerts.
+- **1-Click Copy Ticket ID Reference (📋):**
+  - Clickable `📋 Copy ID` buttons next to ticket IDs in table rows, active cards, and modal headers.
+  - Copies formatted ticket reference directly to clipboard with visual toast confirmation and a subtle confirmation chime.
 - **Staff-Only Private Internal Notes (🔒):** Dedicated "Public Reply" vs "Private Note" mode toggle in ticket conversations. Private notes are securely stored with `isPrivate: true` and strictly scrubbed from member views, enabling internal staff collaboration.
 - **Canned Quick Responses (⚡):** Pre-built templated replies for common scenarios (Credential resets, Router restart, Replacement approved, SLA 48h window, Senior escalation, Screenshot requests).
 - **Automated SLA Priority Escalation (🚨):** Periodically evaluates pending/in-progress tickets against configured SLA limits and automatically escalates overdue tickets to **Urgent** blocker priority while logging the escalation in the audit trail and notifying staff.
@@ -47,6 +56,10 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
 - **Members & Teams Directory:** View all 10+ members with ticket counts, search, and add new members.
 
 ### 3. 👤 Member Workspace (`member-dashboard.html`)
+- **Keyboard Shortcuts & 1-Click Ticket Copy (⌨️ / 📋):**
+  - Press `N` to instantly pop up the "Create New Ticket" form.
+  - Press `/` or `Ctrl + K` to jump directly into the ticket search box.
+  - 1-click `📋` button to copy Ticket IDs straight to clipboard.
 - **Self-Service Knowledge Base & FAQs (📚):** Comprehensive searchable directory of technical articles, troubleshooting steps, and configuration walkthroughs categorized by Network, Security, Software, Hardware, and General.
 - **Audio Chime Alerts (Web Audio API 🔊 / 🔇):** Topbar toggle for sound effects on ticket submissions and responses.
 - **Smart Auto-Help & Self-Help Suggestions (💡):** As users type their problem title, the system automatically checks for known issues (VPN, Outlook, Password recovery, Display flickering, Tableau) and provides instant resolution steps before ticket creation!
@@ -125,5 +138,5 @@ node test_enterprise_features.js
 ```
 
 **Verification Results:**
-- 28 test cases covering Multi-Admin routing, Private notes privacy filter, Web Audio synthesis, Canned response templates, Knowledge Base lookups, JSON Disaster Recovery, and Automated SLA Priority Escalation.
-- 100% pass rate (28 Passed, 0 Failed).
+- 30 test cases covering Multi-Admin routing, Private notes privacy filter, Web Audio synthesis, Canned response templates, Knowledge Base lookups, JSON Disaster Recovery, Automated SLA Priority Escalation, and Clipboard copy utilities.
+- 100% pass rate (30 Passed, 0 Failed).
