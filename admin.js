@@ -1,6 +1,21 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  // Enforce authentication & staff RBAC before rendering anything
+  let currentAdmin = null;
+  try {
+    const me = await ApiClient.me();
+    if (!me || !me.user || me.user.role !== 'admin') {
+      window.location.href = 'index.html';
+      return;
+    }
+    currentAdmin = me.user;
+  } catch {
+    window.location.href = 'index.html';
+    return;
+  }
+
   // Elements
   const ticketsTableBody = document.getElementById('ticketsTableBody');
+  const ticketsPaginationBar = document.getElementById('ticketsPaginationBar');
   const membersTableBody = document.getElementById('membersTableBody');
   const ticketSearch = document.getElementById('ticketSearch');
   const memberSearch = document.getElementById('memberSearch');
@@ -82,7 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const replyModePrivate = document.getElementById('replyModePrivate');
   let replyMode = 'public';
 
-  // Settings
+  // Settings Elements
   const settingsForm = document.getElementById('settingsForm');
   const settingSystemName = document.getElementById('settingSystemName');
   const settingSupportEmail = document.getElementById('settingSupportEmail');
@@ -96,44 +111,40 @@ document.addEventListener('DOMContentLoaded', () => {
   const settingSlaMed = document.getElementById('settingSlaMed');
   const settingSlaLow = document.getElementById('settingSlaLow');
   const saveSlaBtn = document.getElementById('saveSlaBtn');
-
-  // Backup & Recovery
   const exportBackupBtn = document.getElementById('exportBackupBtn');
-  const importBackupFile = document.getElementById('importBackupFile');
-  const factoryResetBtn = document.getElementById('factoryResetBtn');
 
   // Admin Profile Badges
   const adminUserAvatar = document.getElementById('adminUserAvatar');
   const adminUserName = document.getElementById('adminUserName');
   const adminUserRole = document.getElementById('adminUserRole');
 
-  const currentAdmin = DataStore.getCurrentUser();
-  const activeAdminName = (currentAdmin && currentAdmin.role === 'admin' && currentAdmin.name) ? currentAdmin.name : 'Md Hamzadul Islam';
-  const activeAdminRole = (currentAdmin && currentAdmin.title) ? currentAdmin.title : 'Super Admin';
-  const activeAdminAvatar = (currentAdmin && currentAdmin.avatar) ? currentAdmin.avatar : 'HI';
-  const activeAdminBg = (currentAdmin && currentAdmin.bg) ? currentAdmin.bg : '#fee2e2';
-  const activeAdminColor = (currentAdmin && currentAdmin.color) ? currentAdmin.color : '#991b1b';
-
-  if (adminUserName) adminUserName.textContent = activeAdminName;
-  if (adminUserRole) adminUserRole.textContent = activeAdminRole;
+  if (adminUserName) adminUserName.textContent = currentAdmin.name;
+  if (adminUserRole) adminUserRole.textContent = currentAdmin.title;
   if (adminUserAvatar) {
-    adminUserAvatar.textContent = activeAdminAvatar;
-    adminUserAvatar.style.backgroundColor = activeAdminBg;
-    adminUserAvatar.style.color = activeAdminColor;
+    adminUserAvatar.textContent = currentAdmin.avatar || 'AD';
+    adminUserAvatar.style.backgroundColor = currentAdmin.bg || '#fee2e2';
+    adminUserAvatar.style.color = currentAdmin.color || '#991b1b';
   }
 
   let activeTicketId = null;
+  let activeTicketCache = null;
   let categoryChartInstance = null;
   let technicianChartInstance = null;
+  let currentPage = 1;
+  const PAGE_LIMIT = 15;
+  let filterAssignedToMe = false;
+  let cachedAdmins = [];
+  let cachedMembers = [];
+  let cachedTickets = [];
 
-  // Initialize
   DataStore.applyTheme();
   DataStore.applySoundButtonState('soundToggleBtn');
 
   if (themeToggleBtn) {
-    themeToggleBtn.addEventListener('click', () => {
+    themeToggleBtn.addEventListener('click', async () => {
       DataStore.toggleTheme();
-      renderCharts();
+      const stats = await ApiClient.getStats().catch(() => null);
+      if (stats) renderCharts(stats);
     });
   }
 
@@ -145,176 +156,196 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  initCannedResponses();
-  initBackupAndRecovery();
-  initSettings();
-  renderDashboard();
+  await initCannedResponses();
+  await initSettings();
+  await renderDashboard();
+  await renderNotifications();
   initNotifications();
 
-  // Instant cross-tab sync when member/admin changes data in another tab
-  window.addEventListener('storage', () => {
-    DataStore.applyTheme();
-    initSettings();
-    renderDashboard();
-    renderNotifications();
+  // Real-time SSE updates across users/devices
+  const sse = ApiClient.subscribeEvents(async () => {
+    await renderDashboard();
+    await renderNotifications();
+    if (activeTicketId) {
+      await refreshActiveModal();
+    }
   });
 
-  // Auto-refresh countdown timers and auto-close check every 15s
-  setInterval(() => {
-    DataStore.checkAutoClose();
-    renderStats();
-    renderTickets();
-    renderCharts();
-    renderNotifications();
-  }, 15000);
+  window.addEventListener('beforeunload', () => {
+    if (sse) sse.close();
+  });
+
+  // Periodic fallback refresh for countdown timers
+  setInterval(async () => {
+    await renderDashboard();
+    await renderNotifications();
+  }, 30000);
 
   // Tab switching
   tabButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      switchTab(btn.dataset.tab);
-    });
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
   function switchTab(tabId) {
-    tabButtons.forEach(b => {
-      b.classList.toggle('active', b.dataset.tab === tabId);
-    });
-    tabPanes.forEach(p => {
-      p.classList.toggle('active', p.id === tabId);
-    });
+    tabButtons.forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+    tabPanes.forEach(p => p.classList.toggle('active', p.id === tabId));
   }
 
   // Stat Card Click Filters
   if (cardPending) {
     cardPending.addEventListener('click', () => {
       switchTab('ticketsTab');
+      filterAssignedToMe = false;
       statusFilter.value = 'Pending';
-      renderTickets();
+      currentPage = 1;
+      loadAndRenderTickets();
     });
   }
 
   if (cardProcess) {
     cardProcess.addEventListener('click', () => {
       switchTab('ticketsTab');
+      filterAssignedToMe = false;
       statusFilter.value = 'In Progress';
-      renderTickets();
+      currentPage = 1;
+      loadAndRenderTickets();
     });
   }
 
   if (cardMyTickets) {
     cardMyTickets.addEventListener('click', () => {
       switchTab('ticketsTab');
-      const searchKey = activeAdminName.split(' ')[0] || 'Admin';
-      ticketSearch.value = searchKey;
+      filterAssignedToMe = true;
+      ticketSearch.value = '';
       statusFilter.value = 'ALL';
       priorityFilter.value = 'ALL';
-      renderTickets();
-      showToast(`Showing tickets assigned to ${activeAdminName}`);
+      currentPage = 1;
+      loadAndRenderTickets();
+      showToast(`Showing active tickets assigned to ${currentAdmin.name}`);
     });
   }
 
   if (cardResolved) {
     cardResolved.addEventListener('click', () => {
       switchTab('ticketsTab');
+      filterAssignedToMe = false;
       statusFilter.value = 'Resolved';
-      renderTickets();
+      currentPage = 1;
+      loadAndRenderTickets();
     });
   }
 
   if (cardClosed) {
     cardClosed.addEventListener('click', () => {
       switchTab('ticketsTab');
+      filterAssignedToMe = false;
       statusFilter.value = 'Closed';
-      renderTickets();
+      currentPage = 1;
+      loadAndRenderTickets();
     });
   }
 
   // Filter & Search events
-  ticketSearch.addEventListener('input', renderTickets);
+  let searchTimer = null;
+  ticketSearch.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      currentPage = 1;
+      loadAndRenderTickets();
+    }, 200);
+  });
+
   if (memberSearch) memberSearch.addEventListener('input', renderMembers);
-  statusFilter.addEventListener('change', renderTickets);
-  priorityFilter.addEventListener('change', renderTickets);
+
+  statusFilter.addEventListener('change', () => {
+    filterAssignedToMe = false;
+    currentPage = 1;
+    loadAndRenderTickets();
+  });
+
+  priorityFilter.addEventListener('change', () => {
+    currentPage = 1;
+    loadAndRenderTickets();
+  });
+
   if (resetFiltersBtn) {
     resetFiltersBtn.addEventListener('click', () => {
       ticketSearch.value = '';
       statusFilter.value = 'ALL';
       priorityFilter.value = 'ALL';
-      renderTickets();
+      filterAssignedToMe = false;
+      currentPage = 1;
+      loadAndRenderTickets();
     });
   }
 
-  // Notifications System
   function initNotifications() {
     if (!adminNotifBtn || !adminNotifDropdown) return;
-
     adminNotifBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       adminNotifDropdown.classList.toggle('show');
     });
-
     document.addEventListener('click', (e) => {
       if (!adminNotifDropdown.contains(e.target) && e.target !== adminNotifBtn) {
         adminNotifDropdown.classList.remove('show');
       }
     });
-
     if (adminMarkReadBtn) {
-      adminMarkReadBtn.addEventListener('click', () => {
-        DataStore.markNotificationsRead('admin');
-        renderNotifications();
+      adminMarkReadBtn.addEventListener('click', async () => {
+        await ApiClient.markNotificationsRead();
+        await renderNotifications();
         showToast('All notifications marked as read.');
       });
     }
-
-    renderNotifications();
   }
 
-  function renderNotifications() {
+  async function renderNotifications() {
     if (!adminNotifList || !adminNotifBadge) return;
-    const notifs = DataStore.getNotifications('admin');
-    const unreadCount = notifs.filter(n => !n.read).length;
+    try {
+      const { items: notifs } = await ApiClient.getNotifications();
+      const unreadCount = notifs.filter(n => !n.read).length;
 
-    if (unreadCount > 0) {
-      adminNotifBadge.textContent = unreadCount > 9 ? '9+' : unreadCount;
-      adminNotifBadge.style.display = 'flex';
-    } else {
-      adminNotifBadge.style.display = 'none';
+      if (unreadCount > 0) {
+        adminNotifBadge.textContent = unreadCount > 9 ? '9+' : unreadCount;
+        adminNotifBadge.style.display = 'flex';
+      } else {
+        adminNotifBadge.style.display = 'none';
+      }
+
+      if (!notifs.length) {
+        adminNotifList.innerHTML = '<div class="notif-empty">🔔 No system notifications yet.</div>';
+        return;
+      }
+
+      adminNotifList.innerHTML = notifs.map(n => `
+        <div class="notif-item ${n.read ? '' : 'unread'}" data-notif-id="${escapeHtml(n.id)}" data-ticket-id="${escapeHtml(n.ticketId || '')}">
+          <div class="notif-item-title">${escapeHtml(n.title)}</div>
+          <div class="notif-item-msg">${escapeHtml(n.message)}</div>
+          <div class="notif-item-time">🕒 ${escapeHtml(n.time)}</div>
+        </div>
+      `).join('');
+
+      adminNotifList.querySelectorAll('.notif-item').forEach(el => {
+        el.addEventListener('click', async () => {
+          const notifId = el.dataset.notifId;
+          const ticketId = el.dataset.ticketId;
+          await ApiClient.markNotificationsRead(notifId);
+          await renderNotifications();
+          if (adminNotifDropdown) adminNotifDropdown.classList.remove('show');
+          if (ticketId) {
+            switchTab('ticketsTab');
+            window.openTicketModal(ticketId);
+          }
+        });
+      });
+    } catch {
+      // ignore transient network errors
     }
-
-    if (!notifs.length) {
-      adminNotifList.innerHTML = `<div class="notif-empty">🔔 No system notifications yet.</div>`;
-      return;
-    }
-
-    adminNotifList.innerHTML = notifs.map(n => `
-      <div class="notif-item ${n.read ? '' : 'unread'}" onclick="handleNotifClick('${n.id}', '${n.ticketId || ''}')">
-        <div class="notif-item-title">${escapeHtml(n.title)}</div>
-        <div class="notif-item-msg">${escapeHtml(n.message)}</div>
-        <div class="notif-item-time">🕒 ${escapeHtml(n.time)}</div>
-      </div>
-    `).join('');
   }
 
-  window.handleNotifClick = function(notifId, ticketId) {
-    const all = DataStore.getAllNotifications();
-    const target = all.find(item => item.id === notifId);
-    if (target) {
-      target.read = true;
-      DataStore.saveNotifications(all);
-      renderNotifications();
-    }
-    if (adminNotifDropdown) adminNotifDropdown.classList.remove('show');
-    if (ticketId) {
-      switchTab('ticketsTab');
-      window.openTicketModal(ticketId);
-    }
-  };
-
-  // Add Member Modal events
+  // Add Member Modal
   if (openAddMemberBtn && addMemberModal) {
-    openAddMemberBtn.addEventListener('click', () => {
-      addMemberModal.classList.add('active');
-    });
+    openAddMemberBtn.addEventListener('click', () => addMemberModal.classList.add('active'));
 
     const closeAddMember = () => {
       addMemberModal.classList.remove('active');
@@ -324,82 +355,92 @@ document.addEventListener('DOMContentLoaded', () => {
     closeAddMemberBtn.addEventListener('click', closeAddMember);
     cancelAddMemberBtn.addEventListener('click', closeAddMember);
 
-    addMemberForm.addEventListener('submit', (e) => {
+    addMemberForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const name = document.getElementById('newMemberName').value.trim();
-      const email = document.getElementById('newMemberEmail').value.trim();
-      const department = document.getElementById('newMemberDepartment').value.trim();
-      const role = document.getElementById('newMemberRole').value;
-
-      const created = DataStore.addMember({ name, email, department, role });
-      if (!created) {
-        showToast('A member with this email already exists!');
-        return;
+      try {
+        const res = await ApiClient.createMember({
+          name: document.getElementById('newMemberName').value.trim(),
+          email: document.getElementById('newMemberEmail').value.trim(),
+          department: document.getElementById('newMemberDepartment').value.trim(),
+          role: document.getElementById('newMemberRole').value,
+          password: document.getElementById('newMemberPassword').value
+        });
+        closeAddMember();
+        await loadUsers();
+        showToast(`Member ${res.member.name} added successfully!`);
+      } catch (err) {
+        showToast(err.message || 'Could not add member.');
       }
-      closeAddMember();
-      renderMembers();
-      showToast(`Member ${created.name} added successfully!`);
     });
   }
 
-  refreshBtn.addEventListener('click', () => {
-    renderDashboard();
-    renderNotifications();
+  refreshBtn.addEventListener('click', async () => {
+    await renderDashboard();
+    await renderNotifications();
     showToast('Dashboard data refreshed');
   });
 
-  logoutBtn.addEventListener('click', () => {
-    DataStore.logout();
+  logoutBtn.addEventListener('click', async () => {
+    await ApiClient.logout().catch(() => {});
+    window.location.href = 'index.html';
   });
 
-  // Load and populate settings
-  function initSettings() {
-    const settings = DataStore.getSettings();
-    brandTitle.textContent = settings.systemName || 'Support Desk';
-    settingSystemName.value = settings.systemName;
-    settingSupportEmail.value = settings.supportEmail;
-    settingAutoAssign.checked = settings.autoAssign;
-    if (settingRoutingStrategy && settings.routingStrategy) {
-      settingRoutingStrategy.value = settings.routingStrategy;
+  async function initSettings() {
+    try {
+      const { settings } = await ApiClient.getSettings();
+      if (brandTitle) brandTitle.textContent = settings.systemName || 'Support Desk';
+      settingSystemName.value = settings.systemName;
+      settingSupportEmail.value = settings.supportEmail;
+      settingAutoAssign.checked = settings.autoAssign;
+      if (settingRoutingStrategy) settingRoutingStrategy.value = settings.routingStrategy;
+      settingNotifications.checked = settings.emailNotifications;
+      if (settingSound) settingSound.checked = settings.soundEnabled !== false;
+      if (settingAutoEscalate) settingAutoEscalate.checked = settings.autoEscalate !== false;
+      settingAllowReg.checked = settings.allowMemberRegistration;
+      settingSlaHigh.value = settings.slaHoursHigh || 4;
+      settingSlaMed.value = settings.slaHoursMedium || 24;
+      settingSlaLow.value = settings.slaHoursLow || 48;
+    } catch {
+      // handled on auth guard
     }
-    settingNotifications.checked = settings.emailNotifications;
-    if (settingSound) settingSound.checked = (settings.soundEnabled !== false);
-    if (settingAutoEscalate) settingAutoEscalate.checked = (settings.autoEscalate !== false);
-    settingAllowReg.checked = settings.allowMemberRegistration;
-    settingSlaHigh.value = settings.slaHoursHigh || 4;
-    settingSlaMed.value = settings.slaHoursMedium || 24;
-    settingSlaLow.value = settings.slaHoursLow || 48;
   }
 
-  function saveAllSettings(message) {
-    const updated = {
-      systemName: settingSystemName.value.trim(),
-      supportEmail: settingSupportEmail.value.trim(),
-      autoAssign: settingAutoAssign.checked,
-      routingStrategy: settingRoutingStrategy ? settingRoutingStrategy.value : 'least-workload',
-      emailNotifications: settingNotifications.checked,
-      soundEnabled: settingSound ? settingSound.checked : true,
-      autoEscalate: settingAutoEscalate ? settingAutoEscalate.checked : true,
-      allowMemberRegistration: settingAllowReg.checked,
-      slaHoursHigh: Math.max(1, Number(settingSlaHigh.value) || 4),
-      slaHoursMedium: Math.max(1, Number(settingSlaMed.value) || 24),
-      slaHoursLow: Math.max(1, Number(settingSlaLow.value) || 48)
-    };
-    DataStore.saveSettings(updated);
-    if (settingSound) {
-      DataStore.setSoundEnabled(settingSound.checked);
-      DataStore.applySoundButtonState('soundToggleBtn');
+  async function saveAllSettings(message) {
+    try {
+      const { settings } = await ApiClient.updateSettings({
+        systemName: settingSystemName.value.trim(),
+        supportEmail: settingSupportEmail.value.trim(),
+        autoAssign: settingAutoAssign.checked,
+        routingStrategy: settingRoutingStrategy ? settingRoutingStrategy.value : 'least-workload',
+        emailNotifications: settingNotifications.checked,
+        soundEnabled: settingSound ? settingSound.checked : true,
+        autoEscalate: settingAutoEscalate ? settingAutoEscalate.checked : true,
+        allowMemberRegistration: settingAllowReg.checked,
+        slaHoursHigh: Math.max(1, Number(settingSlaHigh.value) || 4),
+        slaHoursMedium: Math.max(1, Number(settingSlaMed.value) || 24),
+        slaHoursLow: Math.max(1, Number(settingSlaLow.value) || 48)
+      });
+      if (settingSound) {
+        DataStore.setSoundEnabled(settings.soundEnabled);
+        DataStore.applySoundButtonState('soundToggleBtn');
+      }
+      if (brandTitle) brandTitle.textContent = settings.systemName;
+      await loadAndRenderTickets();
+      showToast(message || 'System settings updated successfully!');
+    } catch (err) {
+      showToast(err.message || 'Failed to save settings.');
     }
-    brandTitle.textContent = updated.systemName;
-    renderTickets();
-    showToast(message || 'System settings updated successfully!');
   }
 
-  function initCannedResponses() {
+  async function initCannedResponses() {
     if (!cannedSelect) return;
-    const canned = DataStore.getCannedResponses();
-    cannedSelect.innerHTML = `<option value="">⚡ Insert Quick Canned Response...</option>` +
-      canned.map(c => `<option value="${escapeHtml(c.text)}">${escapeHtml(c.title)}</option>`).join('');
+    try {
+      const { items } = await ApiClient.getCannedResponses();
+      cannedSelect.innerHTML = '<option value="">⚡ Insert Quick Canned Response...</option>' +
+        items.map(c => `<option value="${escapeHtml(c.text)}">${escapeHtml(c.title)}</option>`).join('');
+    } catch {
+      // ignore
+    }
   }
 
   if (cannedSelect) {
@@ -427,11 +468,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  function initBackupAndRecovery() {
-    if (exportBackupBtn) {
-      exportBackupBtn.addEventListener('click', () => {
-        const jsonStr = DataStore.exportBackup();
-        const blob = new Blob([jsonStr], { type: 'application/json' });
+  if (exportBackupBtn) {
+    exportBackupBtn.addEventListener('click', async () => {
+      try {
+        const data = await ApiClient.exportBackup();
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -440,49 +481,11 @@ document.addEventListener('DOMContentLoaded', () => {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-        showToast('System backup downloaded successfully!');
-      });
-    }
-
-    if (importBackupFile) {
-      importBackupFile.addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        if (!confirm('Are you sure you want to restore from this backup? Current data will be replaced.')) {
-          importBackupFile.value = '';
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          try {
-            const res = DataStore.importBackup(event.target.result);
-            if (res.success) {
-              showToast('Backup restored successfully!');
-              setTimeout(() => {
-                window.location.reload();
-              }, 800);
-            } else {
-              alert('Failed to restore backup: ' + (res.error || 'Invalid file format'));
-            }
-          } catch (err) {
-            alert('Error reading backup file: ' + err.message);
-          }
-        };
-        reader.readAsText(file);
-      });
-    }
-
-    if (factoryResetBtn) {
-      factoryResetBtn.addEventListener('click', () => {
-        if (confirm('⚠️ WARNING: This will reset all tickets, comments, and settings to factory default. Proceed?')) {
-          DataStore.resetToFactory();
-          showToast('System reset to factory defaults.');
-          setTimeout(() => {
-            window.location.reload();
-          }, 800);
-        }
-      });
-    }
+        showToast('Database backup downloaded successfully!');
+      } catch (err) {
+        showToast(err.message || 'Backup export failed.');
+      }
+    });
   }
 
   settingsForm.addEventListener('submit', (e) => {
@@ -491,88 +494,54 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   if (saveSlaBtn) {
-    saveSlaBtn.addEventListener('click', () => {
-      saveAllSettings('SLA targets saved and applied!');
-    });
+    saveSlaBtn.addEventListener('click', () => saveAllSettings('SLA targets saved and applied!'));
   }
 
-  function renderDashboard() {
-    renderStats();
-    renderTickets();
-    renderMembers();
-    renderCharts();
+  async function renderDashboard() {
+    const [stats] = await Promise.all([
+      ApiClient.getStats().catch(() => null),
+      loadAndRenderTickets(),
+      loadUsers()
+    ]);
+    if (stats) {
+      renderStats(stats);
+      renderCharts(stats);
+    }
   }
 
-  function renderStats() {
-    const tickets = DataStore.getTickets();
-    const pendingCount = tickets.filter(t => t.status === 'Pending').length;
-    const processCount = tickets.filter(t => t.status === 'In Progress').length;
-    const resolvedCount = tickets.filter(t => t.status === 'Resolved').length;
-    const closedCount = tickets.filter(t => t.status === 'Closed').length;
-
-    const ratedTickets = tickets.filter(t => t.feedback && t.feedback.rating);
-    const avgDisplay = ratedTickets.length 
-      ? `${(ratedTickets.reduce((sum, t) => sum + t.feedback.rating, 0) / ratedTickets.length).toFixed(1)} ★`
-      : 'No ratings yet';
-
-    const myAssignedCount = tickets.filter(t =>
-      (t.status === 'Pending' || t.status === 'In Progress') &&
-      t.assignedTo && (t.assignedTo.includes(activeAdminName) || (activeAdminRole === 'Super Admin' && t.assignedTo.includes('Admin Support Team')))
-    ).length;
-
-    if (pendingCountEl) pendingCountEl.textContent = pendingCount;
-    if (processTasksCountEl) processTasksCountEl.textContent = processCount;
-    if (myAssignedTicketsCountEl) myAssignedTicketsCountEl.textContent = myAssignedCount;
-    if (resolvedCountEl) resolvedCountEl.textContent = resolvedCount;
-    if (closedCountEl) closedCountEl.textContent = closedCount;
-    if (tabTicketCount) tabTicketCount.textContent = tickets.length;
-    if (avgRatingEl) avgRatingEl.textContent = avgDisplay;
-    if (reviewCountNotice) reviewCountNotice.textContent = `(${ratedTickets.length} verified review${ratedTickets.length === 1 ? '' : 's'})`;
+  function renderStats(stats) {
+    if (pendingCountEl) pendingCountEl.textContent = stats.pending;
+    if (processTasksCountEl) processTasksCountEl.textContent = stats.inProgress;
+    if (myAssignedTicketsCountEl) myAssignedTicketsCountEl.textContent = stats.assignedToMe;
+    if (resolvedCountEl) resolvedCountEl.textContent = stats.resolved;
+    if (closedCountEl) closedCountEl.textContent = stats.closed;
+    if (tabTicketCount) tabTicketCount.textContent = stats.total;
+    if (avgRatingEl) {
+      avgRatingEl.textContent = stats.reviewCount > 0 ? `${stats.avgRating.toFixed(1)} ★` : 'No ratings yet';
+    }
+    if (reviewCountNotice) {
+      reviewCountNotice.textContent = `(${stats.reviewCount} verified review${stats.reviewCount === 1 ? '' : 's'})`;
+    }
   }
 
-  // Visual Analytics Charts using Chart.js
-  function renderCharts() {
-    if (typeof Chart === 'undefined') return;
-
-    const tickets = DataStore.getTickets();
+  function renderCharts(stats) {
+    if (typeof Chart === 'undefined' || !stats) return;
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const textColor = isDark ? '#cbd5e1' : '#475569';
     const gridColor = isDark ? '#334155' : '#e2e8f0';
 
-    // 1. Category Distribution Chart (Doughnut)
-    const catCounts = {
-      'Network': 0,
-      'Hardware': 0,
-      'Software': 0,
-      'Account & Access': 0,
-      'Billing': 0
-    };
-    tickets.forEach(t => {
-      const cat = t.category || 'Software';
-      catCounts[cat] = (catCounts[cat] || 0) + 1;
-    });
-
-    const catLabels = Object.keys(catCounts);
-    const catData = Object.values(catCounts);
-
     const categoryCanvas = document.getElementById('categoryChart');
     if (categoryCanvas) {
-      if (categoryChartInstance) {
-        categoryChartInstance.destroy();
-      }
+      if (categoryChartInstance) categoryChartInstance.destroy();
+      const catLabels = (stats.byCategory || []).map(c => c.category);
+      const catData = (stats.byCategory || []).map(c => c.count);
       categoryChartInstance = new Chart(categoryCanvas, {
         type: 'doughnut',
         data: {
           labels: catLabels,
           datasets: [{
             data: catData,
-            backgroundColor: [
-              '#3b82f6', // Blue
-              '#10b981', // Green
-              '#8b5cf6', // Purple
-              '#f59e0b', // Amber
-              '#ec4899'  // Pink
-            ],
+            backgroundColor: ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#64748b'],
             borderWidth: 2,
             borderColor: isDark ? '#1e293b' : '#ffffff'
           }]
@@ -581,169 +550,76 @@ document.addEventListener('DOMContentLoaded', () => {
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
-            legend: {
-              position: 'bottom',
-              labels: {
-                color: textColor,
-                boxWidth: 12,
-                font: { size: 11, family: 'Inter' }
-              }
-            }
+            legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11, family: 'Inter' } } }
           },
           cutout: '62%'
         }
       });
     }
 
-    // 2. Technician Workload & Performance (Bar Chart)
-    const techs = DataStore.getTechnicians();
-    const activeByTech = {};
-    const resolvedByTech = {};
-
-    techs.forEach(t => {
-      activeByTech[t] = 0;
-      resolvedByTech[t] = 0;
-    });
-
-    tickets.forEach(t => {
-      const assignee = t.assignedTo || 'Unassigned';
-      if (!activeByTech.hasOwnProperty(assignee)) {
-        activeByTech[assignee] = 0;
-        resolvedByTech[assignee] = 0;
-      }
-      if (t.status === 'Pending' || t.status === 'In Progress') {
-        activeByTech[assignee] += 1;
-      } else if (t.status === 'Resolved' || t.status === 'Closed') {
-        resolvedByTech[assignee] += 1;
-      }
-    });
-
-    const techLabels = Object.keys(activeByTech).map(name => name.split(' (')[0]);
-    const techActive = Object.values(activeByTech);
-    const techResolved = Object.values(resolvedByTech);
-
     const techCanvas = document.getElementById('technicianChart');
     if (techCanvas) {
-      if (technicianChartInstance) {
-        technicianChartInstance.destroy();
-      }
+      if (technicianChartInstance) technicianChartInstance.destroy();
+      const techLabels = (stats.techWorkload || []).map(t => t.name.split(' ')[0]);
+      const techActive = (stats.techWorkload || []).map(t => t.active);
+      const techResolved = (stats.techWorkload || []).map(t => t.resolved);
       technicianChartInstance = new Chart(techCanvas, {
         type: 'bar',
         data: {
           labels: techLabels,
           datasets: [
-            {
-              label: 'Active / In Progress',
-              data: techActive,
-              backgroundColor: '#3b82f6',
-              borderRadius: 4
-            },
-            {
-              label: 'Resolved / Closed',
-              data: techResolved,
-              backgroundColor: '#10b981',
-              borderRadius: 4
-            }
+            { label: 'Active / In Progress', data: techActive, backgroundColor: '#3b82f6', borderRadius: 4 },
+            { label: 'Resolved / Closed', data: techResolved, backgroundColor: '#10b981', borderRadius: 4 }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
-            legend: {
-              position: 'bottom',
-              labels: {
-                color: textColor,
-                boxWidth: 12,
-                font: { size: 11, family: 'Inter' }
-              }
-            }
+            legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11, family: 'Inter' } } }
           },
           scales: {
-            x: {
-              ticks: { color: textColor, font: { size: 11 } },
-              grid: { display: false }
-            },
-            y: {
-              ticks: { color: textColor, precision: 0, font: { size: 11 } },
-              grid: { color: gridColor }
-            }
+            x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
+            y: { ticks: { color: textColor, precision: 0, font: { size: 11 } }, grid: { color: gridColor } }
           }
         }
       });
     }
   }
 
-  function getFilteredTickets() {
-    const query = ticketSearch.value.trim().toLowerCase();
-    const statusVal = statusFilter.value;
-    const priorityVal = priorityFilter.value;
-
-    let tickets = DataStore.getTickets();
-
-    if (statusVal !== 'ALL') {
-      tickets = tickets.filter(t => t.status === statusVal);
-    }
-
-    if (priorityVal !== 'ALL') {
-      tickets = tickets.filter(t => t.priority === priorityVal);
-    }
-
-    if (query) {
-      tickets = tickets.filter(t => 
-        t.title.toLowerCase().includes(query) ||
-        t.id.toLowerCase().includes(query) ||
-        (t.memberName && t.memberName.toLowerCase().includes(query)) ||
-        (t.memberEmail && t.memberEmail.toLowerCase().includes(query)) ||
-        t.category.toLowerCase().includes(query)
-      );
-    }
-
-    return tickets;
-  }
-
   if (exportCsvBtn) {
     exportCsvBtn.addEventListener('click', () => {
-      const tickets = getFilteredTickets();
-      if (!tickets.length) {
-        showToast('No tickets to export.');
-        return;
-      }
-      const escapeCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
-      const headers = ['Ticket ID', 'Title', 'Category', 'Priority', 'Status', 'Assigned To', 'Requester', 'Email', 'Created', 'Updated', 'Admin Note'];
-      const rows = tickets.map(t => [
-        t.id,
-        t.title,
-        t.category,
-        t.priority,
-        t.status === 'In Progress' ? 'In Process' : t.status,
-        t.assignedTo || 'Unassigned',
-        t.memberName,
-        t.memberEmail,
-        t.createdAt,
-        t.updatedAt,
-        t.adminNote || ''
-      ].map(escapeCsv).join(','));
-
-      const csvContent = [headers.join(','), ...rows].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `support-tickets-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      showToast(`Exported ${tickets.length} ticket(s) to CSV.`);
+      const qs = new URLSearchParams({
+        status: statusFilter.value,
+        priority: priorityFilter.value,
+        search: ticketSearch.value.trim()
+      });
+      window.location.href = `/api/tickets/export/csv?${qs.toString()}`;
+      showToast('Downloading CSV report...');
     });
   }
 
-  function renderTickets() {
-    const tickets = getFilteredTickets();
+  async function loadAndRenderTickets() {
+    try {
+      const data = await ApiClient.getTickets({
+        status: statusFilter.value,
+        priority: priorityFilter.value,
+        search: ticketSearch.value.trim(),
+        assignedToMe: filterAssignedToMe ? 'true' : '',
+        page: currentPage,
+        limit: PAGE_LIMIT
+      });
+      cachedTickets = data.items || [];
+      renderTickets(cachedTickets, data.pagination);
+    } catch (err) {
+      if (err.status === 401) window.location.href = 'index.html';
+    }
+  }
 
-    if (tickets.length === 0) {
-      ticketsTableBody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;">No matching tickets found.</td></tr>`;
+  function renderTickets(tickets, pagination) {
+    if (!tickets.length) {
+      ticketsTableBody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;">No matching tickets found.</td></tr>';
+      renderPagination(pagination);
       return;
     }
 
@@ -751,7 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const statusClass = getStatusClass(ticket.status);
       const priorityClass = `priority-${ticket.priority.toLowerCase()}`;
       const statusLabel = ticket.status === 'In Progress' ? 'In Process' : ticket.status;
-      
+
       let feedbackHtml = '<span style="color:#94a3b8; font-size:12px;">None yet</span>';
       if (ticket.feedback) {
         feedbackHtml = `
@@ -766,17 +642,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       let statusHtml = `<span class="badge ${statusClass}">${statusLabel}</span>`;
       if (ticket.status === 'Resolved') {
-        const remaining = DataStore.getRemainingAutoCloseTime(ticket);
         statusHtml += `
-          <div style="font-size:11px; color:#059669; font-weight:600; margin-top:4px;" title="Auto-closes in 48 hours unless reactivated">
-            ⏳ ${remaining || 'Within 48h'}
+          <div style="font-size:11px; color:#059669; font-weight:600; margin-top:4px;">
+            ⏳ ${escapeHtml(ticket.remainingAutoClose || 'Within 48h')}
           </div>
         `;
-      } else {
-        const sla = DataStore.getSlaStatus(ticket);
-        if (sla) {
-          statusHtml += `<div><span class="sla-badge ${sla.isOverdue ? 'overdue' : 'ontrack'}">${sla.isOverdue ? '⚠️ ' : ''}${sla.label}</span></div>`;
-        }
+      } else if (ticket.slaStatus) {
+        statusHtml += `<div><span class="sla-badge ${ticket.slaStatus.isOverdue ? 'overdue' : 'ontrack'}">${ticket.slaStatus.isOverdue ? '⚠️ ' : ''}${escapeHtml(ticket.slaStatus.label)}</span></div>`;
       }
 
       const commentCount = Array.isArray(ticket.comments) ? ticket.comments.length : 0;
@@ -791,8 +663,8 @@ document.addEventListener('DOMContentLoaded', () => {
         <tr>
           <td>
             <div style="display:flex; align-items:center; gap:4px;">
-              <strong style="color:var(--primary);">${ticket.id}</strong>
-              <button type="button" class="copy-id-btn" onclick="copyTicketId('${ticket.id}', event)" title="Copy Ticket ID">📋</button>
+              <strong style="color:var(--primary);">${escapeHtml(ticket.id)}</strong>
+              <button type="button" class="copy-id-btn" data-copy-id="${escapeHtml(ticket.id)}" title="Copy Ticket ID">📋</button>
             </div>
           </td>
           <td>
@@ -805,84 +677,111 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="font-size:11px; color:#64748b;">${escapeHtml(ticket.memberEmail)}</div>
           </td>
           <td style="font-size:12.5px;">${escapeHtml(ticket.assignedTo || 'Unassigned')}</td>
-          <td><span class="${priorityClass}">${ticket.priority}</span></td>
+          <td><span class="${priorityClass}">${escapeHtml(ticket.priority)}</span></td>
           <td>${statusHtml}</td>
-          <td style="font-size:12px; color:#64748b;">${ticket.createdAt}</td>
+          <td style="font-size:12px; color:#64748b;">${escapeHtml(ticket.createdAt)}</td>
           <td>${feedbackHtml}</td>
           <td>
-            <button class="action-btn" onclick="openTicketModal('${ticket.id}')">Manage</button>
+            <button class="action-btn manage-ticket-btn" data-ticket-id="${escapeHtml(ticket.id)}">Manage</button>
           </td>
+        </tr>
+      `;
+    }).join('');
+
+    ticketsTableBody.querySelectorAll('.copy-id-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => window.copyTicketId(btn.dataset.copyId, e));
+    });
+    ticketsTableBody.querySelectorAll('.manage-ticket-btn').forEach(btn => {
+      btn.addEventListener('click', () => window.openTicketModal(btn.dataset.ticketId));
+    });
+
+    renderPagination(pagination);
+  }
+
+  function renderPagination(pagination) {
+    if (!ticketsPaginationBar || !pagination) return;
+    ticketsPaginationBar.innerHTML = `
+      <span style="color:var(--text-muted);">
+        Page <strong>${pagination.page}</strong> of <strong>${pagination.totalPages}</strong> (${pagination.total} total tickets)
+      </span>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn-secondary" id="prevPageBtn" style="padding:5px 12px; font-size:12px;" ${pagination.page <= 1 ? 'disabled' : ''}>← Prev</button>
+        <button type="button" class="btn-secondary" id="nextPageBtn" style="padding:5px 12px; font-size:12px;" ${pagination.page >= pagination.totalPages ? 'disabled' : ''}>Next →</button>
+      </div>
+    `;
+    const prevBtn = document.getElementById('prevPageBtn');
+    const nextBtn = document.getElementById('nextPageBtn');
+    if (prevBtn) {
+      prevBtn.addEventListener('click', () => {
+        if (currentPage > 1) {
+          currentPage--;
+          loadAndRenderTickets();
+        }
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => {
+        if (currentPage < pagination.totalPages) {
+          currentPage++;
+          loadAndRenderTickets();
+        }
+      });
+    }
+  }
+
+  async function loadUsers() {
+    try {
+      const data = await ApiClient.getUsers();
+      cachedAdmins = data.admins || [];
+      cachedMembers = data.members || [];
+      renderAdmins();
+      renderMembers();
+    } catch {
+      // ignore
+    }
+  }
+
+  function renderAdmins() {
+    if (!adminsTableBody) return;
+    const statsWork = {};
+    cachedTickets.forEach(t => {
+      if ((t.status === 'Pending' || t.status === 'In Progress') && t.assignedToId) {
+        statsWork[t.assignedToId] = (statsWork[t.assignedToId] || 0) + 1;
+      }
+    });
+
+    adminsTableBody.innerHTML = cachedAdmins.map(a => {
+      const load = statsWork[a.userId] || 0;
+      const isCurrent = a.email.toLowerCase() === currentAdmin.email.toLowerCase();
+      return `
+        <tr style="${isCurrent ? 'background: rgba(37, 99, 235, 0.06);' : ''}">
+          <td>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div class="user-avatar" style="width:34px; height:34px; font-size:12px; font-weight:700; border-radius:50%; display:flex; align-items:center; justify-content:center; background:${escapeHtml(a.bg || '#fee2e2')}; color:${escapeHtml(a.color || '#991b1b')};">
+                ${escapeHtml(a.avatar || 'AD')}
+              </div>
+              <div>
+                <strong style="color:var(--text-dark);">${escapeHtml(a.name)}</strong>
+                ${isCurrent ? '<span class="brand-badge admin" style="margin-left:6px; font-size:10px;">You (Active)</span>' : ''}
+              </div>
+            </div>
+          </td>
+          <td><strong style="color:#2563eb;">${escapeHtml(a.role)}</strong></td>
+          <td style="font-size:12.5px;">${escapeHtml(a.email)}</td>
+          <td><span style="font-size:12px; color:var(--text-muted);">${escapeHtml(a.specialty)}</span></td>
+          <td><span class="badge ${load === 0 ? 'badge-resolved' : 'badge-process'}">${load} active task${load === 1 ? '' : 's'}</span></td>
+          <td><span class="brand-badge member" style="background:#ecfdf5; color:#065f46;">Full Access</span></td>
         </tr>
       `;
     }).join('');
   }
 
   function renderMembers() {
-    const tickets = DataStore.getTickets();
-    const registeredMembers = DataStore.getMembers();
-    const ticketCounts = {};
-
-    tickets.forEach(t => {
-      const email = (t.memberEmail || '').toLowerCase();
-      if (email) {
-        ticketCounts[email] = (ticketCounts[email] || 0) + 1;
-      }
-    });
-
-    // 1. Render Admin Engineering Team
-    if (adminsTableBody) {
-      const admins = DataStore.getAdmins();
-      const adminWorkloads = {};
-      admins.forEach(a => { adminWorkloads[a.name] = 0; });
-
-      tickets.forEach(t => {
-        if (t.status === 'Pending' || t.status === 'In Progress') {
-          admins.forEach(a => {
-            if (t.assignedTo && t.assignedTo.includes(a.name)) {
-              adminWorkloads[a.name] = (adminWorkloads[a.name] || 0) + 1;
-            }
-          });
-        }
-      });
-
-      adminsTableBody.innerHTML = admins.map(a => {
-        const load = adminWorkloads[a.name] || 0;
-        const isCurrent = a.email.toLowerCase() === (currentAdmin && currentAdmin.email ? currentAdmin.email.toLowerCase() : 'hamzadul@support.com');
-        return `
-          <tr style="${isCurrent ? 'background: rgba(37, 99, 235, 0.06);' : ''}">
-            <td>
-              <div style="display:flex; align-items:center; gap:10px;">
-                <div class="user-avatar" style="width:34px; height:34px; font-size:12px; font-weight:700; border-radius:50%; display:flex; align-items:center; justify-content:center; background:${a.bg || '#fee2e2'}; color:${a.color || '#991b1b'};">
-                  ${escapeHtml(a.avatar || 'AD')}
-                </div>
-                <div>
-                  <strong style="color:var(--text-dark);">${escapeHtml(a.name)}</strong>
-                  ${isCurrent ? '<span class="brand-badge admin" style="margin-left:6px; font-size:10px;">You (Active)</span>' : ''}
-                </div>
-              </div>
-            </td>
-            <td><strong style="color:#2563eb;">${escapeHtml(a.role)}</strong></td>
-            <td style="font-size:12.5px;">${escapeHtml(a.email)}</td>
-            <td><span style="font-size:12px; color:var(--text-muted);">${escapeHtml(a.specialty)}</span></td>
-            <td>
-              <span class="badge ${load === 0 ? 'badge-resolved' : 'badge-process'}">
-                ${load} active task${load === 1 ? '' : 's'}
-              </span>
-            </td>
-            <td><span class="brand-badge member" style="background:#ecfdf5; color:#065f46;">Full Access</span></td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    if (membersCountBadge) {
-      membersCountBadge.textContent = registeredMembers.length;
-    }
-
+    if (membersCountBadge) membersCountBadge.textContent = cachedMembers.length;
     const query = memberSearch ? memberSearch.value.trim().toLowerCase() : '';
-    let filtered = registeredMembers;
+    let filtered = cachedMembers;
     if (query) {
-      filtered = registeredMembers.filter(m =>
+      filtered = cachedMembers.filter(m =>
         m.name.toLowerCase().includes(query) ||
         m.email.toLowerCase().includes(query) ||
         (m.department && m.department.toLowerCase().includes(query)) ||
@@ -891,23 +790,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (!filtered.length) {
-      membersTableBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:20px; color:#64748b;">No matching members found.</td></tr>`;
+      membersTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px; color:#64748b;">No matching members found.</td></tr>';
       return;
     }
 
     membersTableBody.innerHTML = filtered.map(m => {
-      const count = ticketCounts[m.email.toLowerCase()] || 0;
       const roleClass = m.role === 'Team Lead' ? 'admin' : 'member';
       return `
         <tr>
           <td><strong style="color:var(--primary);">${escapeHtml(m.id || 'MEM')}</strong></td>
           <td>
-            <div style="font-weight:600; color:#0f172a;">${escapeHtml(m.name)}</div>
-            <div style="font-size:11.5px; color:#64748b;">${escapeHtml(m.department || 'General')} &bull; Joined ${escapeHtml(m.joinedAt || '2026')}</div>
+            <div style="font-weight:600; color:var(--text-dark);">${escapeHtml(m.name)}</div>
+            <div style="font-size:11.5px; color:#64748b;">${escapeHtml(m.department || 'General')} &bull; Joined ${escapeHtml(m.joinedAt || '')}</div>
           </td>
           <td>${escapeHtml(m.email)}</td>
           <td><span class="brand-badge ${roleClass}">${escapeHtml(m.role || 'Standard Member')}</span></td>
-          <td><strong>${count}</strong> ticket${count === 1 ? '' : 's'}</td>
+          <td><strong>${m.ticketCount || 0}</strong> ticket${m.ticketCount === 1 ? '' : 's'}</td>
           <td><span class="badge badge-resolved">${escapeHtml(m.status || 'Active')}</span></td>
         </tr>
       `;
@@ -918,18 +816,16 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!modalCommentsThread) return;
     const comments = Array.isArray(ticket.comments) ? ticket.comments : [];
     if (!comments.length) {
-      modalCommentsThread.innerHTML = `<div style="font-size:12px; color:#64748b; text-align:center; padding:8px;">No replies yet. Send a message below to update the member.</div>`;
+      modalCommentsThread.innerHTML = '<div style="font-size:12px; color:#64748b; text-align:center; padding:8px;">No replies yet. Send a message below to update the member.</div>';
       return;
     }
     modalCommentsThread.innerHTML = comments.map(c => {
       const isInternal = c.isPrivate === true;
-      const internalClass = isInternal ? 'internal-note' : '';
-      const badgeHtml = isInternal ? `<span class="internal-note-badge">🔒 Staff Internal Note</span>` : '';
       return `
-        <div class="comment-item ${c.role === 'admin' ? 'admin' : 'member'} ${internalClass}">
+        <div class="comment-item ${c.role === 'admin' ? 'admin' : 'member'} ${isInternal ? 'internal-note' : ''}">
           <div class="comment-meta">
             ${escapeHtml(c.sender)} &bull; ${escapeHtml(c.time)}
-            ${badgeHtml}
+            ${isInternal ? '<span class="internal-note-badge">🔒 Staff Internal Note</span>' : ''}
           </div>
           <div>${escapeHtml(c.text)}</div>
         </div>
@@ -942,7 +838,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!modalAuditTimeline) return;
     const trail = Array.isArray(ticket.auditTrail) ? ticket.auditTrail : [];
     if (!trail.length) {
-      modalAuditTimeline.innerHTML = `<div style="font-size:12px; color:#94a3b8;">No audit trail recorded.</div>`;
+      modalAuditTimeline.innerHTML = '<div style="font-size:12px; color:#94a3b8;">No audit trail recorded.</div>';
       return;
     }
     modalAuditTimeline.innerHTML = trail.map(step => {
@@ -963,54 +859,48 @@ document.addEventListener('DOMContentLoaded', () => {
     }).join('');
   }
 
-  // Open Manage Modal
-  window.openTicketModal = function(id) {
-    const tickets = DataStore.getTickets();
-    const ticket = tickets.find(t => t.id === id);
-    if (!ticket) return;
+  async function refreshActiveModal() {
+    if (!activeTicketId) return;
+    try {
+      const { ticket } = await ApiClient.getTicket(activeTicketId);
+      populateTicketModal(ticket);
+    } catch {
+      // ignore if deleted
+    }
+  }
 
-    activeTicketId = id;
+  function populateTicketModal(ticket) {
+    activeTicketCache = ticket;
     modalTicketTitle.textContent = ticket.title;
     modalTicketId.textContent = ticket.id;
     modalTicketRequester.textContent = `${ticket.memberName} (${ticket.memberEmail})`;
     modalTicketDesc.textContent = ticket.description;
     if (modalAdminNote) modalAdminNote.value = ticket.adminNote || '';
-    if (modalReplyInput) modalReplyInput.value = '';
-    modalTicketPriority.innerHTML = `<span class="priority-${ticket.priority.toLowerCase()}">${ticket.priority}</span> &bull; Category: <strong>${ticket.category}</strong>`;
+    modalTicketPriority.innerHTML = `<span class="priority-${ticket.priority.toLowerCase()}">${escapeHtml(ticket.priority)}</span> &bull; Category: <strong>${escapeHtml(ticket.category)}</strong>`;
 
-    // Tags
     if (modalTagsContainer) {
       const tags = Array.isArray(ticket.tags) && ticket.tags.length ? ticket.tags : ['General'];
       modalTagsContainer.innerHTML = tags.map(t => `<span class="ticket-tag-pill">🏷️ ${escapeHtml(t)}</span>`).join('');
     }
 
-    // Reset reply mode to public
-    replyMode = 'public';
-    if (replyModePublic) replyModePublic.classList.add('active');
-    if (replyModePrivate) replyModePrivate.classList.remove('active');
-    if (modalReplyInput) modalReplyInput.placeholder = 'Write a reply to the member...';
-
-    // Attachment preview
     if (modalAttachmentBox && modalAttachmentImg) {
-      if (ticket.attachment) {
+      if (ticket.attachment && (ticket.attachment.startsWith('/uploads/') || ticket.attachment.startsWith('data:image/'))) {
         modalAttachmentImg.src = ticket.attachment;
-        modalAttachmentImg.onclick = () => window.open(ticket.attachment, '_blank');
+        modalAttachmentImg.onclick = () => window.open(ticket.attachment, '_blank', 'noopener');
         modalAttachmentBox.style.display = 'block';
       } else {
         modalAttachmentBox.style.display = 'none';
       }
     }
 
-    // Populate technician assignment dropdown
     if (modalAssignSelect) {
-      const techs = ['Unassigned', ...DataStore.getTechnicians()];
+      const techs = ['Unassigned', ...cachedAdmins.map(a => `${a.name} (${a.role})`)];
       const currentAssigned = ticket.assignedTo || 'Unassigned';
       if (!techs.includes(currentAssigned)) techs.push(currentAssigned);
       modalAssignSelect.innerHTML = techs.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
       modalAssignSelect.value = currentAssigned;
     }
 
-    // Status dropdown
     if (ticket.status === 'Closed') {
       modalStatusSelect.innerHTML = `
         <option value="Closed" selected>Closed (Finished Archive)</option>
@@ -1027,10 +917,9 @@ document.addEventListener('DOMContentLoaded', () => {
       modalStatusSelect.value = ticket.status;
     }
 
-    // Auto-close countdown notice
     if (ticket.status === 'Resolved') {
       modalTimerNotice.style.display = 'block';
-      modalCountdownText.textContent = DataStore.getRemainingAutoCloseTime(ticket) || 'Within 48 hours';
+      modalCountdownText.textContent = ticket.remainingAutoClose || 'Within 48 hours';
     } else {
       modalTimerNotice.style.display = 'none';
     }
@@ -1045,35 +934,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
     renderModalComments(ticket);
     renderModalAuditTimeline(ticket);
-    ticketModal.classList.add('active');
+  }
+
+  window.openTicketModal = async function (id) {
+    try {
+      const { ticket } = await ApiClient.getTicket(id);
+      activeTicketId = id;
+      if (modalReplyInput) modalReplyInput.value = '';
+      replyMode = 'public';
+      if (replyModePublic) replyModePublic.classList.add('active');
+      if (replyModePrivate) replyModePrivate.classList.remove('active');
+      if (modalReplyInput) modalReplyInput.placeholder = 'Write a reply to the member...';
+      populateTicketModal(ticket);
+      ticketModal.classList.add('active');
+    } catch (err) {
+      showToast(err.message || 'Could not load ticket details.');
+    }
   };
 
-  // Send Reply from Admin Modal
-  function sendAdminReply() {
+  async function sendAdminReply() {
     if (!activeTicketId || !modalReplyInput) return;
     const text = modalReplyInput.value.trim();
     if (!text) return;
 
-    const sender = `${activeAdminName} (${activeAdminRole})`;
-    const isPrivate = (replyMode === 'private');
-    const updated = DataStore.addComment(activeTicketId, {
-      sender,
-      role: 'admin',
-      text,
-      isPrivate
-    });
-    if (updated) {
+    try {
+      const isPrivate = replyMode === 'private';
+      const { ticket } = await ApiClient.addComment(activeTicketId, { text, isPrivate });
       modalReplyInput.value = '';
-      renderModalComments(updated);
-      renderModalAuditTimeline(updated);
-      renderTickets();
+      populateTicketModal(ticket);
+      DataStore.playSound(isPrivate ? 'alert' : 'newTicket');
+      await loadAndRenderTickets();
       showToast(isPrivate ? '🔒 Private internal note added.' : 'Reply sent to member.');
+    } catch (err) {
+      showToast(err.message || 'Failed to send reply.');
     }
   }
 
-  if (modalSendReplyBtn) {
-    modalSendReplyBtn.addEventListener('click', sendAdminReply);
-  }
+  if (modalSendReplyBtn) modalSendReplyBtn.addEventListener('click', sendAdminReply);
   if (modalReplyInput) {
     modalReplyInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -1083,13 +980,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Print Ticket Dossier / Export PDF
   function printActiveTicket() {
-    if (!activeTicketId) return;
-    const tickets = DataStore.getTickets();
-    const ticket = tickets.find(t => t.id === activeTicketId);
+    const ticket = activeTicketCache;
     if (!ticket) return;
-
     const printWin = window.open('', '_blank', 'width=800,height=750');
     if (!printWin) {
       alert('Please allow popups to print ticket receipt.');
@@ -1113,7 +1006,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Support Ticket Report - ${ticket.id}</title>
+        <title>Support Ticket Report - ${escapeHtml(ticket.id)}</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #1e293b; }
           .header { display: flex; justify-content: space-between; border-bottom: 2px solid #2563eb; padding-bottom: 12px; margin-bottom: 20px; }
@@ -1132,14 +1025,13 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="font-size:12px; color:#64748b;">Automated Support Ticket System</div>
           </div>
           <div style="text-align:right;">
-            <div class="ticket-id">${ticket.id}</div>
-            <div style="font-size:11px; color:#64748b;">Printed: ${DataStore.formatNow()}</div>
+            <div class="ticket-id">${escapeHtml(ticket.id)}</div>
+            <div style="font-size:11px; color:#64748b;">Printed: ${escapeHtml(DataStore.formatNow())}</div>
           </div>
         </div>
-
         <div class="grid">
           <div><strong>Title:</strong> ${escapeHtml(ticket.title)}</div>
-          <div><strong>Status:</strong> <span class="badge">${ticket.status}</span></div>
+          <div><strong>Status:</strong> <span class="badge">${escapeHtml(ticket.status)}</span></div>
           <div><strong>Category:</strong> ${escapeHtml(ticket.category)}</div>
           <div><strong>Priority:</strong> ${escapeHtml(ticket.priority)}</div>
           <div><strong>Requester:</strong> ${escapeHtml(ticket.memberName)} (${escapeHtml(ticket.memberEmail)})</div>
@@ -1147,31 +1039,13 @@ document.addEventListener('DOMContentLoaded', () => {
           <div><strong>Created At:</strong> ${escapeHtml(ticket.createdAt)}</div>
           <div><strong>Last Updated:</strong> ${escapeHtml(ticket.updatedAt)}</div>
         </div>
-
         <div class="section-title">Problem Description</div>
         <div class="box">${escapeHtml(ticket.description)}</div>
-
-        ${ticket.adminNote ? `
-          <div class="section-title">Resolution / Technician Note</div>
-          <div class="box" style="background:#eff6ff; border-color:#bfdbfe;">${escapeHtml(ticket.adminNote)}</div>
-        ` : ''}
-
-        ${commentsHtml ? `
-          <div class="section-title">Conversation History</div>
-          ${commentsHtml}
-        ` : ''}
-
+        ${ticket.adminNote ? `<div class="section-title">Resolution / Technician Note</div><div class="box" style="background:#eff6ff; border-color:#bfdbfe;">${escapeHtml(ticket.adminNote)}</div>` : ''}
+        ${commentsHtml ? `<div class="section-title">Conversation History</div>${commentsHtml}` : ''}
         <div class="section-title">Audit Trail & Timeline</div>
         <ul style="padding-left: 20px;">${auditHtml}</ul>
-
-        ${ticket.feedback ? `
-          <div class="section-title">Verified Member Feedback</div>
-          <div class="box" style="background:#fefce8; border-color:#fef08a;">
-            <strong>Rating:</strong> ${'★'.repeat(ticket.feedback.rating)}${'☆'.repeat(5 - ticket.feedback.rating)} (${ticket.feedback.rating}/5)<br>
-            <em>"${escapeHtml(ticket.feedback.comment)}"</em>
-          </div>
-        ` : ''}
-
+        ${ticket.feedback ? `<div class="section-title">Verified Member Feedback</div><div class="box" style="background:#fefce8; border-color:#fef08a;"><strong>Rating:</strong> ${'★'.repeat(ticket.feedback.rating)}${'☆'.repeat(5 - ticket.feedback.rating)} (${ticket.feedback.rating}/5)<br><em>"${escapeHtml(ticket.feedback.comment)}"</em></div>` : ''}
         <div style="margin-top: 30px; text-align: center;" class="no-print">
           <button onclick="window.print()" style="padding: 10px 20px; font-size: 14px; background: #2563eb; color: #fff; border: none; border-radius: 6px; cursor: pointer;">🖨️ Print Dossier</button>
         </div>
@@ -1179,62 +1053,62 @@ document.addEventListener('DOMContentLoaded', () => {
       </html>
     `);
     printWin.document.close();
-    setTimeout(() => {
-      printWin.focus();
-    }, 250);
+    setTimeout(() => printWin.focus(), 250);
   }
 
-  if (modalPrintBtn) {
-    modalPrintBtn.addEventListener('click', printActiveTicket);
-  }
+  if (modalPrintBtn) modalPrintBtn.addEventListener('click', printActiveTicket);
 
-  // Close Modal
   function closeModal() {
     ticketModal.classList.remove('active');
     activeTicketId = null;
+    activeTicketCache = null;
   }
 
   modalCloseBtn.addEventListener('click', closeModal);
   modalCancelBtn.addEventListener('click', closeModal);
 
-  // Update Status, Assignment & Note
-  modalSaveBtn.addEventListener('click', () => {
+  modalSaveBtn.addEventListener('click', async () => {
     if (!activeTicketId) return;
-    const newStatus = modalStatusSelect.value;
-    const adminNote = modalAdminNote ? modalAdminNote.value : '';
-    const assignedTo = modalAssignSelect ? modalAssignSelect.value : undefined;
-    DataStore.updateTicketStatus(activeTicketId, newStatus, adminNote, assignedTo);
-    const id = activeTicketId;
-    closeModal();
-    renderDashboard();
-    renderNotifications();
-    const displayStatus = newStatus === 'In Progress' ? 'In Process' : newStatus;
-    showToast(`Ticket ${id} updated to ${displayStatus}`);
+    try {
+      const newStatus = modalStatusSelect.value;
+      const adminNote = modalAdminNote ? modalAdminNote.value : '';
+      const assignedTo = modalAssignSelect ? modalAssignSelect.value : undefined;
+      await ApiClient.updateTicket(activeTicketId, { status: newStatus, adminNote, assignedTo });
+      if (newStatus === 'Resolved') DataStore.playSound('resolve');
+      const id = activeTicketId;
+      closeModal();
+      await renderDashboard();
+      await renderNotifications();
+      const displayStatus = newStatus === 'In Progress' ? 'In Process' : newStatus;
+      showToast(`Ticket ${id} updated to ${displayStatus}`);
+    } catch (err) {
+      showToast(err.message || 'Failed to update ticket.');
+    }
   });
 
-  // Delete Ticket
   if (modalDeleteBtn) {
-    modalDeleteBtn.addEventListener('click', () => {
+    modalDeleteBtn.addEventListener('click', async () => {
       if (!activeTicketId) return;
       if (!confirm(`Are you sure you want to permanently delete ticket ${activeTicketId}?`)) return;
-      const id = activeTicketId;
-      DataStore.deleteTicket(id);
-      closeModal();
-      renderDashboard();
-      renderNotifications();
-      showToast(`Ticket ${id} deleted.`);
+      try {
+        const id = activeTicketId;
+        await ApiClient.deleteTicket(id);
+        closeModal();
+        await renderDashboard();
+        await renderNotifications();
+        showToast(`Ticket ${id} deleted.`);
+      } catch (err) {
+        showToast(err.message || 'Failed to delete ticket.');
+      }
     });
   }
 
-  // Copy Ticket ID helper
-  window.copyTicketId = function(ticketId, event) {
+  window.copyTicketId = function (ticketId, event) {
     if (event) event.stopPropagation();
     DataStore.copyToClipboard(ticketId).then(() => {
       DataStore.playSound('copy');
       showToast(`📋 Copied Ticket ID ${ticketId} to clipboard!`);
-    }).catch(() => {
-      showToast(`Copied ${ticketId}`);
-    });
+    }).catch(() => showToast(`Copied ${ticketId}`));
   };
 
   const modalCopyIdBtn = document.getElementById('modalCopyIdBtn');
@@ -1244,7 +1118,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Keyboard Shortcuts Modal Elements
   const shortcutsModal = document.getElementById('shortcutsModal');
   const shortcutsToggleBtn = document.getElementById('shortcutsToggleBtn');
   const closeShortcutsModalBtn = document.getElementById('closeShortcutsModalBtn');
@@ -1252,11 +1125,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function openShortcutsModal() {
     if (shortcutsModal) shortcutsModal.classList.add('active');
   }
-
   function closeShortcutsModal() {
     if (shortcutsModal) shortcutsModal.classList.remove('active');
   }
-
   if (shortcutsToggleBtn) shortcutsToggleBtn.addEventListener('click', openShortcutsModal);
   if (closeShortcutsModalBtn) closeShortcutsModalBtn.addEventListener('click', closeShortcutsModal);
   if (shortcutsModal) {
@@ -1265,11 +1136,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Global Keyboard Shortcuts
-  document.addEventListener('keydown', (e) => {
+  document.addEventListener('keydown', async (e) => {
     const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
-
-    // Escape closes modals
     if (e.key === 'Escape') {
       closeModal();
       closeShortcutsModal();
@@ -1277,8 +1145,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (adminNotifDropdown) adminNotifDropdown.classList.remove('show');
       return;
     }
-
-    // Ctrl + K or / to focus search
     if ((e.ctrlKey && e.key.toLowerCase() === 'k') || (e.key === '/' && !isTyping)) {
       e.preventDefault();
       if (ticketSearch) {
@@ -1287,16 +1153,13 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       return;
     }
-
-    // Alt + T to toggle theme
     if (e.altKey && e.key.toLowerCase() === 't') {
       e.preventDefault();
       DataStore.toggleTheme();
-      renderCharts();
+      const stats = await ApiClient.getStats().catch(() => null);
+      if (stats) renderCharts(stats);
       return;
     }
-
-    // Alt + S to toggle sound
     if (e.altKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
       const enabled = DataStore.toggleSound();
@@ -1304,29 +1167,19 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast(enabled ? '🔊 Audio chime alerts enabled' : '🔇 Audio chime alerts muted');
       return;
     }
-
-    // Don't trigger single-letter shortcuts when typing in inputs
     if (isTyping) return;
-
-    // ? to open shortcuts modal
     if (e.key === '?' || (e.shiftKey && e.key === '/')) {
       e.preventDefault();
-      if (shortcutsModal && shortcutsModal.classList.contains('active')) {
-        closeShortcutsModal();
-      } else {
-        openShortcutsModal();
-      }
+      if (shortcutsModal && shortcutsModal.classList.contains('active')) closeShortcutsModal();
+      else openShortcutsModal();
       return;
     }
-
-    // R to refresh
     if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      renderDashboard();
-      renderNotifications();
+      await renderDashboard();
+      await renderNotifications();
       DataStore.playSound('chime');
       showToast('Dashboard data refreshed');
-      return;
     }
   });
 
@@ -1344,14 +1197,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function showToast(msg) {
     toast.textContent = msg;
     toast.style.display = 'block';
-    setTimeout(() => {
-      toast.style.display = 'none';
-    }, 3000);
+    setTimeout(() => { toast.style.display = 'none'; }, 3000);
   }
 
   function escapeHtml(str) {
-    if (!str) return '';
-    return str.replace(/[&<>"']/g, m => ({
+    if (str === undefined || str === null) return '';
+    return String(str).replace(/[&<>"']/g, m => ({
       '&': '&amp;',
       '<': '&lt;',
       '>': '&gt;',

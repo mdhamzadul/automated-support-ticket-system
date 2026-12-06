@@ -1,6 +1,11 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const loginForm = document.getElementById('loginForm');
-  const roleSelect = document.getElementById('roleSelect');
+  const registerForm = document.getElementById('registerForm');
+  const resetPanel = document.getElementById('resetPanel');
+  const authTabLogin = document.getElementById('authTabLogin');
+  const authTabRegister = document.getElementById('authTabRegister');
+  const brandSubtitle = document.getElementById('brandSubtitle');
+
   const emailInput = document.getElementById('email');
   const passwordInput = document.getElementById('password');
   const togglePasswordBtn = document.getElementById('togglePassword');
@@ -8,7 +13,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const forgotPasswordLink = document.getElementById('forgotPasswordLink');
   const submitBtn = document.getElementById('submitBtn');
   const brandTitle = document.getElementById('brandTitle');
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
 
+  const demoSection = document.getElementById('demoSection');
   const loginAdminQuickBtn = document.getElementById('loginAdminQuickBtn');
   const loginMemberQuickBtn = document.getElementById('loginMemberQuickBtn');
   const quickMemberSelect = document.getElementById('quickMemberSelect');
@@ -17,217 +24,230 @@ document.addEventListener('DOMContentLoaded', () => {
   const tabMemberBtn = document.getElementById('tabMemberBtn');
   const adminPickerContainer = document.getElementById('adminPickerContainer');
   const memberPickerContainer = document.getElementById('memberPickerContainer');
-  const themeToggleBtn = document.getElementById('themeToggleBtn');
 
-  // Load configured brand title, theme, admins, and members if set
+  const requestResetTokenBtn = document.getElementById('requestResetTokenBtn');
+  const resetEmailInput = document.getElementById('resetEmail');
+  const resetTokenStep = document.getElementById('resetTokenStep');
+  const resetTokenInput = document.getElementById('resetTokenInput');
+  const resetNewPassword = document.getElementById('resetNewPassword');
+  const backToLoginBtn = document.getElementById('backToLoginBtn');
+
   if (typeof DataStore !== 'undefined') {
     DataStore.applyTheme();
     if (themeToggleBtn) {
       themeToggleBtn.addEventListener('click', () => DataStore.toggleTheme());
     }
-    const settings = DataStore.getSettings();
-    if (settings && settings.systemName) {
-      brandTitle.textContent = settings.systemName;
+  }
+
+  // Redirect automatically if an active authenticated session already exists
+  try {
+    const me = await ApiClient.me();
+    if (me && me.user) {
+      window.location.href = me.user.role === 'admin' ? 'admin-dashboard.html' : 'member-dashboard.html';
+      return;
     }
+  } catch {
+    // Not signed in yet
+  }
 
-    // Populate Admins
-    if (quickAdminSelect) {
-      const admins = DataStore.getAdmins();
-      quickAdminSelect.innerHTML = admins.map(a =>
-        `<option value="${a.email}">${a.name} (${a.role}) - ${a.specialty}</option>`
-      ).join('');
-
-      quickAdminSelect.addEventListener('change', () => {
-        roleSelect.value = 'admin';
-        emailInput.value = quickAdminSelect.value;
-      });
+  // Load bootstrap config from server
+  try {
+    const boot = await ApiClient.getBootstrap();
+    if (boot.systemName && brandTitle) {
+      brandTitle.textContent = boot.systemName;
     }
-
-    // Populate Members
-    if (quickMemberSelect) {
-      const members = DataStore.getMembers();
-      quickMemberSelect.innerHTML = members.map(m =>
-        `<option value="${m.email}">${m.name} (${m.department}) - ${m.email}</option>`
-      ).join('');
-
-      quickMemberSelect.addEventListener('change', () => {
-        roleSelect.value = 'member';
-        emailInput.value = quickMemberSelect.value;
-      });
+    if (boot.allowMemberRegistration && authTabRegister) {
+      authTabRegister.style.display = 'flex';
     }
-
-    // Role Tab Switching on Login Page
-    function showAdminTab() {
-      if (tabAdminBtn) tabAdminBtn.classList.add('active');
-      if (tabMemberBtn) tabMemberBtn.classList.remove('active');
-      if (adminPickerContainer) adminPickerContainer.style.display = 'block';
-      if (memberPickerContainer) memberPickerContainer.style.display = 'none';
-      roleSelect.value = 'admin';
-      emailInput.value = quickAdminSelect && quickAdminSelect.value ? quickAdminSelect.value : 'hamzadul@support.com';
-    }
-
-    function showMemberTab() {
-      if (tabMemberBtn) tabMemberBtn.classList.add('active');
-      if (tabAdminBtn) tabAdminBtn.classList.remove('active');
-      if (memberPickerContainer) memberPickerContainer.style.display = 'block';
-      if (adminPickerContainer) adminPickerContainer.style.display = 'none';
-      roleSelect.value = 'member';
-      emailInput.value = quickMemberSelect && quickMemberSelect.value ? quickMemberSelect.value : 'alex@company.com';
-    }
-
-    if (tabAdminBtn) tabAdminBtn.addEventListener('click', showAdminTab);
-    if (tabMemberBtn) tabMemberBtn.addEventListener('click', showMemberTab);
-
-    // Initial default sync
-    if (roleSelect.value === 'admin') {
-      showAdminTab();
-    } else {
-      // Keep admin tab as first view or member
-      if (quickAdminSelect && quickAdminSelect.value) {
-        emailInput.value = quickAdminSelect.value;
-        roleSelect.value = 'admin';
+    if (boot.enableDemoLogin && demoSection) {
+      demoSection.style.display = 'block';
+      if (quickAdminSelect && Array.isArray(boot.demoAdmins)) {
+        quickAdminSelect.innerHTML = boot.demoAdmins.map(a =>
+          `<option value="${escapeAttr(a.email)}">${escapeHtml(a.name)} (${escapeHtml(a.role)})</option>`
+        ).join('');
       }
+      if (quickMemberSelect && Array.isArray(boot.demoMembers)) {
+        quickMemberSelect.innerHTML = boot.demoMembers.map(m =>
+          `<option value="${escapeAttr(m.email)}">${escapeHtml(m.name)} (${escapeHtml(m.department)})</option>`
+        ).join('');
+      }
+    }
+  } catch (err) {
+    showAlert('Unable to reach server API. Make sure the Node server is running (npm start).', 'error');
+  }
+
+  function showMode(mode) {
+    loginForm.style.display = mode === 'login' ? 'block' : 'none';
+    registerForm.style.display = mode === 'register' ? 'block' : 'none';
+    resetPanel.style.display = mode === 'reset' ? 'block' : 'none';
+    if (authTabLogin) authTabLogin.classList.toggle('active', mode === 'login');
+    if (authTabRegister) authTabRegister.classList.toggle('active', mode === 'register');
+    if (brandSubtitle) {
+      brandSubtitle.textContent = mode === 'register'
+        ? 'Create a new member account'
+        : (mode === 'reset' ? 'Reset your account password' : 'Sign in to your support dashboard');
     }
   }
 
-  // Update default email when role changes manually
-  roleSelect.addEventListener('change', () => {
-    if (roleSelect.value === 'admin') {
-      if (tabAdminBtn && tabMemberBtn) {
-        tabAdminBtn.classList.add('active');
-        tabMemberBtn.classList.remove('active');
-        if (adminPickerContainer) adminPickerContainer.style.display = 'block';
-        if (memberPickerContainer) memberPickerContainer.style.display = 'none';
-      }
-      emailInput.value = quickAdminSelect && quickAdminSelect.value ? quickAdminSelect.value : 'hamzadul@support.com';
-    } else {
-      if (tabAdminBtn && tabMemberBtn) {
-        tabMemberBtn.classList.add('active');
-        tabAdminBtn.classList.remove('active');
-        if (memberPickerContainer) memberPickerContainer.style.display = 'block';
-        if (adminPickerContainer) adminPickerContainer.style.display = 'none';
-      }
-      emailInput.value = quickMemberSelect && quickMemberSelect.value ? quickMemberSelect.value : 'alex@company.com';
-    }
-  });
+  if (authTabLogin) authTabLogin.addEventListener('click', () => showMode('login'));
+  if (authTabRegister) authTabRegister.addEventListener('click', () => showMode('register'));
 
-  // Toggle password visibility
-  togglePasswordBtn.addEventListener('click', () => {
-    const isPassword = passwordInput.type === 'password';
-    passwordInput.type = isPassword ? 'text' : 'password';
-    togglePasswordBtn.textContent = isPassword ? '🙈' : '👁️';
-  });
+  if (tabAdminBtn && tabMemberBtn) {
+    tabAdminBtn.addEventListener('click', () => {
+      tabAdminBtn.classList.add('active');
+      tabMemberBtn.classList.remove('active');
+      adminPickerContainer.style.display = 'block';
+      memberPickerContainer.style.display = 'none';
+    });
+    tabMemberBtn.addEventListener('click', () => {
+      tabMemberBtn.classList.add('active');
+      tabAdminBtn.classList.remove('active');
+      memberPickerContainer.style.display = 'block';
+      adminPickerContainer.style.display = 'none';
+    });
+  }
 
-  // Quick 1-click access
-  loginAdminQuickBtn.addEventListener('click', () => {
-    roleSelect.value = 'admin';
-    const selectedEmail = quickAdminSelect && quickAdminSelect.value ? quickAdminSelect.value : 'hamzadul@support.com';
-    emailInput.value = selectedEmail;
-    submitLogin('admin', selectedEmail);
-  });
+  if (togglePasswordBtn) {
+    togglePasswordBtn.addEventListener('click', () => {
+      const isPassword = passwordInput.type === 'password';
+      passwordInput.type = isPassword ? 'text' : 'password';
+      togglePasswordBtn.textContent = isPassword ? '🙈' : '👁️';
+    });
+  }
 
-  loginMemberQuickBtn.addEventListener('click', () => {
-    roleSelect.value = 'member';
-    const selectedEmail = quickMemberSelect && quickMemberSelect.value ? quickMemberSelect.value : 'alex@company.com';
-    emailInput.value = selectedEmail;
-    submitLogin('member', selectedEmail);
-  });
-
-  // Forgot password
-  forgotPasswordLink.addEventListener('click', (e) => {
-    e.preventDefault();
-    showAlert('Password reset link has been dispatched to your email.', 'success');
-  });
-
-  // Form submit
-  loginForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-
-    const email = emailInput.value.trim();
-    const password = passwordInput.value;
-    let role = roleSelect.value;
-
-    if (!email || !password) {
-      showAlert('Please enter both your email and password.', 'error');
-      return;
-    }
-
-    // Auto-detect role from email if user typed admin email or matched admin list
-    if (typeof DataStore !== 'undefined') {
-      const isAdminMatch = DataStore.findAdminByEmail(email);
-      if (isAdminMatch || email.toLowerCase().includes('admin')) {
-        role = 'admin';
-      }
-    }
-
-    submitLogin(role, email);
-  });
-
-  function submitLogin(role, email) {
+  async function performLogin(email, password) {
     submitBtn.disabled = true;
     submitBtn.textContent = 'Authenticating...';
-
-    let userName = 'Administrator';
-    let userTitle = 'Super Admin';
-    let userAvatar = 'AD';
-    let userBg = '#fee2e2';
-    let userColor = '#991b1b';
-
-    if (role === 'admin' && typeof DataStore !== 'undefined') {
-      const matchedAdmin = DataStore.findAdminByEmail(email);
-      if (matchedAdmin) {
-        userName = matchedAdmin.name;
-        userTitle = matchedAdmin.role;
-        userAvatar = matchedAdmin.avatar || 'AD';
-        userBg = matchedAdmin.bg || '#fee2e2';
-        userColor = matchedAdmin.color || '#991b1b';
-      } else {
-        userName = 'Md Hamzadul Islam';
-        userTitle = 'Super Admin';
-        userAvatar = 'HI';
-      }
-    } else if (role !== 'admin' && typeof DataStore !== 'undefined') {
-      const matchedMember = DataStore.findMemberByEmail(email);
-      if (matchedMember) {
-        userName = matchedMember.name;
-        userTitle = matchedMember.role;
-      } else {
-        const prefix = email.split('@')[0];
-        userName = prefix.charAt(0).toUpperCase() + prefix.slice(1);
-        userTitle = 'Member';
-      }
+    try {
+      const data = await ApiClient.login(email, password);
+      const user = data.user;
+      showAlert(`Welcome back, ${user.name} (${user.title})! Redirecting...`, 'success');
+      setTimeout(() => {
+        window.location.href = user.role === 'admin' ? 'admin-dashboard.html' : 'member-dashboard.html';
+      }, 350);
+    } catch (err) {
+      showAlert(err.message || 'Authentication failed.', 'error');
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Sign In to Dashboard';
     }
+  }
 
-    showAlert(`Logging in as ${userName} (${userTitle})...`, 'success');
-
-    if (typeof DataStore !== 'undefined') {
-      DataStore.setCurrentUser({
-        email: email,
-        name: userName,
-        role: role,
-        title: userTitle,
-        avatar: userAvatar,
-        bg: userBg,
-        color: userColor
-      });
+  loginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+    if (!email || !password) {
+      showAlert('Please enter both email and password.', 'error');
+      return;
     }
+    performLogin(email, password);
+  });
 
-    setTimeout(() => {
-      if (role === 'admin') {
-        window.location.href = 'admin-dashboard.html';
-      } else {
-        window.location.href = 'member-dashboard.html';
+  if (loginAdminQuickBtn) {
+    loginAdminQuickBtn.addEventListener('click', () => {
+      const email = quickAdminSelect && quickAdminSelect.value ? quickAdminSelect.value : 'hamzadul@support.com';
+      emailInput.value = email;
+      passwordInput.value = 'admin123';
+      performLogin(email, 'admin123');
+    });
+  }
+
+  if (loginMemberQuickBtn) {
+    loginMemberQuickBtn.addEventListener('click', () => {
+      const email = quickMemberSelect && quickMemberSelect.value ? quickMemberSelect.value : 'alex@company.com';
+      emailInput.value = email;
+      passwordInput.value = 'password123';
+      performLogin(email, 'password123');
+    });
+  }
+
+  if (registerForm) {
+    registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('registerSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
+      try {
+        await ApiClient.register({
+          name: document.getElementById('regName').value.trim(),
+          email: document.getElementById('regEmail').value.trim(),
+          department: document.getElementById('regDepartment').value.trim(),
+          password: document.getElementById('regPassword').value
+        });
+        showAlert('Account created! Redirecting to Member Portal...', 'success');
+        setTimeout(() => {
+          window.location.href = 'member-dashboard.html';
+        }, 400);
+      } catch (err) {
+        showAlert(err.message || 'Registration failed.', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Create Member Account';
       }
-    }, 600);
+    });
+  }
+
+  if (forgotPasswordLink) {
+    forgotPasswordLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (resetEmailInput && emailInput.value) {
+        resetEmailInput.value = emailInput.value.trim();
+      }
+      showMode('reset');
+    });
+  }
+
+  if (backToLoginBtn) {
+    backToLoginBtn.addEventListener('click', () => showMode('login'));
+  }
+
+  if (requestResetTokenBtn) {
+    requestResetTokenBtn.addEventListener('click', async () => {
+      const email = resetEmailInput.value.trim();
+      if (!email) {
+        showAlert('Please enter your account email first.', 'error');
+        return;
+      }
+      try {
+        const res = await ApiClient.forgotPassword(email);
+        resetTokenStep.style.display = 'block';
+        if (res.devResetToken) {
+          resetTokenInput.value = res.devResetToken;
+          showAlert('Reset token generated (dev preview pre-filled below).', 'success');
+        } else {
+          showAlert(res.message, 'success');
+        }
+      } catch (err) {
+        showAlert(err.message || 'Could not initiate password reset.', 'error');
+      }
+    });
+  }
+
+  if (resetPanel) {
+    resetPanel.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await ApiClient.resetPassword(resetTokenInput.value.trim(), resetNewPassword.value);
+        showAlert(res.message || 'Password updated. Please sign in.', 'success');
+        showMode('login');
+      } catch (err) {
+        showAlert(err.message || 'Failed to reset password.', 'error');
+      }
+    });
   }
 
   function showAlert(message, type) {
     alertBox.textContent = message;
     alertBox.className = `alert-box ${type}`;
     alertBox.style.display = 'block';
-
     setTimeout(() => {
       alertBox.style.display = 'none';
-    }, 3500);
+    }, 4500);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[m]);
+  }
+  function escapeAttr(str) {
+    return escapeHtml(str);
   }
 });

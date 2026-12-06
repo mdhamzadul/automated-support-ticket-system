@@ -1,142 +1,178 @@
 # Automated Support Ticket System 🎫
 
-An intuitive, responsive, and lightweight **Automated Support Ticket System** designed to streamline issue tracking, technician assignment, SLA monitoring, resolution workflows, visual analytics, activity audit trails, and user feedback between team members and administrators.
+A full-stack **Automated Support Ticket System** built on a 3-tier architecture (Node.js REST API, 3NF SQLite relational database, and responsive HTML/CSS/JavaScript portals) with Role-Based Access Control (RBAC), intelligent technician routing, background SLA escalation, 48-hour auto-close automation, real-time Server-Sent Events (SSE), and activity audit trails.
+
+---
+
+## 🏗️ System Architecture
+
+- **Presentation Layer (`index.html`, `admin-dashboard.html`, `member-dashboard.html`, `api.js`):**
+  - Role-protected Admin Operations Dashboard and Member Workspace.
+  - Real-time cross-browser updates via Server-Sent Events (`/api/events`).
+  - Dark/Light mode, keyboard shortcuts (`?`, `/`, `Ctrl+K`, `N`, `R`, `Alt+T`, `Alt+S`), Web Audio API chimes, and printable ticket dossiers.
+- **Application Layer (`server.js`, `src/`):**
+  - Zero-dependency Node.js HTTP server (`>=22.5.0`) with security headers, CSP, and sliding-window auth rate limiting.
+  - `scrypt` per-user salted password hashing and `HttpOnly; SameSite=Lax` DB-backed sessions.
+  - Strict RBAC & privacy isolation: members can only access their own tickets, and `is_private` staff notes and internal audit entries are stripped server-side.
+  - Validated image uploads (`/api/uploads`) checking magic bytes and file size (`<= 2MB`).
+  - Background worker (`src/jobs/slaWorker.js`) running periodic SLA breach escalation and 48-hour auto-closure.
+- **Data Layer (`src/db/schema.sql`, `src/db/database.js`):**
+  - Normalized **3NF SQLite** schema following [`SRS_AND_ERD.md`](SRS_AND_ERD.md): `roles`, `departments`, `users`, `categories`, `tickets`, `ticket_comments`, `ticket_feedback`, `audit_logs`, `notifications`, `system_settings`, `sessions`, and `password_resets`.
 
 ---
 
 ## 🚀 Key Features
 
-### 1. 🔐 Authentication & Multi-Role Profile Switcher (`index.html`)
-- **Dual-Profile Fast Login Switcher:** 1-click tab toggle between **🛡️ Admin Team (4 Specialists)** and **👤 Members (10 Accounts)**.
-- **Admin Team Profiles (4 Specialists):** Quick-login as `Md Hamzadul Islam` (Super Admin), `MD. Deloyer Hossain` (Lead Support Engineer), `Rafiq Ahmed` (DevOps & Cloud), or `Tariq Hasan` (Hardware Specialist).
-- **10 Pre-Registered Members:** Quick-pick dropdown to sign in as any of the 10 team members (`alex@company.com`, `sarah@company.com`, `david@company.com`, `nadia@company.com`, `tariq@company.com`, `maya@company.com`, `liam@company.com`, `sofia@company.com`, `rafiq@company.com`, `chloe@company.com`).
-- **Role Selection & Auto-Detection:** Automatically detects administrator accounts and switches portal destination accordingly.
-- **Dark / Light Mode Toggle (`🌙 / ☀️`):** Synced across all portals in real-time.
-- Pre-filled credentials, password visibility toggle (`👁️ / 🙈`), and session persistence.
+### 1. 🔐 Authentication, Registration & RBAC (`index.html`)
+- **Email & Password Authentication:** Verified against salted `scrypt` password hashes in SQLite.
+- **Route Guards:** Unauthenticated requests to `/api/*` return `401 Unauthorized`, and dashboard portals redirect unauthenticated/unauthorized users back to `index.html`.
+- **Member Self-Registration & Password Reset:** Configurable open registration and token-based password reset flow (`/api/auth/register`, `/api/auth/forgot-password`, `/api/auth/reset-password`).
+- **Environment-Gated Demo Switcher:** Controlled by `ENABLE_DEMO_LOGIN` (`true` in development, set `false` in production).
 
 ### 2. 🛡️ Admin Operations Dashboard (`admin-dashboard.html`)
-- **Multi-Admin Profile & Personalized Portal:** Displays active logged-in administrator (`Md Hamzadul Islam`, `MD. Deloyer Hossain`, `Rafiq Ahmed`, or `Tariq Hasan`) with personalized avatar initials, designation, and color themes.
-- **"Assigned To Me" Quick Filter:** Dedicated stat card filtering tickets assigned directly to the logged-in administrator.
-- **Intelligent Auto-Assignment Decision Engine:**
-  - **Load Balancing (Least Workload - Default):** Automatically assigns new tickets to the technician with the fewest active tickets.
-  - **Round-Robin (Sequential Cycling):** Distributes tickets equally in rotation (`Admin 1 ➔ Admin 2 ➔ Admin 3 ➔ Admin 4`).
-  - **Domain Specialization:** Routes by technical expertise (Software, Hardware, Network, Billing/Access).
-- **Keyboard Shortcuts & Productivity Bar (⌨️):**
-  - Instant shortcuts guide modal accessible via `?` (or `Shift + /`) and the topbar keyboard button (`⌨️`).
-  - `/` or `Ctrl + K`: Instantly focuses and selects the search bar.
-  - `Esc`: Closes any open modal or dropdown.
-  - `R`: Refreshes dashboard data and recalculates SLA metrics with audio chime.
-  - `Alt + T`: Toggles between Dark and Light mode.
-  - `Alt + S`: Toggles audio chime alerts.
-- **1-Click Copy Ticket ID Reference (📋):**
-  - Clickable `📋 Copy ID` buttons next to ticket IDs in table rows, active cards, and modal headers.
-  - Copies formatted ticket reference directly to clipboard with visual toast confirmation and a subtle confirmation chime.
-- **Staff-Only Private Internal Notes (🔒):** Dedicated "Public Reply" vs "Private Note" mode toggle in ticket conversations. Private notes are securely stored with `isPrivate: true` and strictly scrubbed from member views, enabling internal staff collaboration.
-- **Canned Quick Responses (⚡):** Pre-built templated replies for common scenarios (Credential resets, Router restart, Replacement approved, SLA 48h window, Senior escalation, Screenshot requests).
-- **Automated SLA Priority Escalation (🚨):** Periodically evaluates pending/in-progress tickets against configured SLA limits and automatically escalates overdue tickets to **Urgent** blocker priority while logging the escalation in the audit trail and notifying staff.
-- **Ticket Tags & Labels (🏷️):** Visual tags (e.g. `#Network`, `#VPN`, `#Wi-Fi`, `#Hardware`) rendered across admin lists, member cards, and modal details.
-- **Data Backup & Disaster Recovery (💾):** 1-click full system JSON backup export (`support-desk-backup-YYYY-MM-DD.json`), instant JSON restore, and emergency factory reset.
-- **Administrators & Engineering Team Directory:** Live overview of all 4 admins showing current active workload, specialized domain, and system access.
-- **Visual Analytics with Chart.js:**
-  - **Tickets by Category (Doughnut Chart):** Real-time distribution across Network, Hardware, Software, Account & Access, Billing.
-  - **Technician Workload & Performance (Bar Chart):** Active vs. Resolved distribution per support engineer.
-- **In-App Notification Center (🔔):** Live alert bell with unread badge counter, ticket jump links, and mark-all-as-read.
-- **Workflow Overview Cards:** Clickable stat cards for **Pending**, **Process Tasks**, **Assigned To Me**, **Resolved (48h Window)**, and **All-Time Finished**.
-- **Ticket Management & Technician Assignment:**
-  - Search by keyword, ID, requester, or category, and filter by status (`Pending`, `In Process`, `Resolved`, `Closed`) or priority.
-  - Assign tickets to support technicians (`Rafiq Ahmed`, `Tariq Hasan`, `Admin Support Team`) or let the Auto-Assignment engine route by category.
-  - **Filter & Search:** Live search by ID, title, or requester name, with status, priority filters, and a **1-click ↺ Reset Filters** shortcut.
-  - Add **Technician / Admin Notes**, view attached **screenshots**, exchange **conversation replies**, or delete tickets.
-  - **Live SLA Monitoring:** Automatically flags active tickets against configured SLA response limits (`⚠️ SLA Overdue` / `SLA: Xh left`).
-  - **48-Hour Auto-Close Countdown:** Resolved tickets show a live countdown and automatically transition to `Closed` after 48 hours unless reactivated by the member.
-  - **Audit Trail & Activity Timeline:** Complete timestamped audit log of every creation, assignment, status change, and note.
-  - **Printable Dossier & PDF Export (🖨️):** Generates official formatted ticket summaries with printable layout.
-  - **Export CSV:** Download currently filtered tickets as a `.csv` report.
-- **System Settings & SLA Targets:** Configure portal name, support email, auto-assignment, notifications, audio chimes, SLA escalation, self-registration, and priority-based SLA hours.
-- **Members & Teams Directory:** View all 10+ members with ticket counts, search, and add new members.
+- **Analytics & Live Stats:** Real-time counts (Pending, In Process, Assigned To Me, Resolved, Closed), satisfaction score, and Chart.js visualizations.
+- **Intelligent Auto-Assignment Engine:**
+  - **Load Balancing (Least Workload):** Routes to the active engineer with the fewest open tickets.
+  - **Round-Robin:** Cycles sequentially across active administrators.
+  - **Domain Specialization:** Routes tickets by category (`Network`, `Hardware`, `Software`, `Account & Access`, `Billing`).
+- **Server-Side Search, Filtering & Pagination:** Query by keyword, status, priority, or "Assigned To Me" with paginated results.
+- **Staff Internal Notes & Canned Responses:** Toggle between Public Replies and Staff-Only Private Notes (`isPrivate: true`), plus quick canned templates.
+- **Exports & Backup:** Formula-safe CSV export (`/api/tickets/export/csv`), printable ticket dossier, and full database JSON backup export (`/api/backup`).
+- **System Settings & SLA Targets:** Configure brand name, routing strategy, registration policy, audio chimes, auto-escalation, and priority SLA hour limits.
 
 ### 3. 👤 Member Workspace (`member-dashboard.html`)
-- **Keyboard Shortcuts & 1-Click Ticket Copy (⌨️ / 📋):**
-  - Press `N` to instantly pop up the "Create New Ticket" form.
-  - Press `/` or `Ctrl + K` to jump directly into the ticket search box.
-  - 1-click `📋` button to copy Ticket IDs straight to clipboard.
-- **Self-Service Knowledge Base & FAQs (📚):** Comprehensive searchable directory of technical articles, troubleshooting steps, and configuration walkthroughs categorized by Network, Security, Software, Hardware, and General.
-- **Audio Chime Alerts (Web Audio API 🔊 / 🔇):** Topbar toggle for sound effects on ticket submissions and responses.
-- **Smart Auto-Help & Self-Help Suggestions (💡):** As users type their problem title, the system automatically checks for known issues (VPN, Outlook, Password recovery, Display flickering, Tableau) and provides instant resolution steps before ticket creation!
-- **Create Support Tickets:** Submit issues with Title, Category, Priority, Tags/Keywords, Description with **live character counter (1000 max)**, and an **optional Screenshot Attachment** (auto-compressed for smooth storage).
-- **In-App Notification Bell (🔔):** Instant alerts when technicians reply or resolve tickets.
-- **Tab Badges & Fast Navigation:** View exact counts of active requests, past history, and knowledge base directly on tab buttons.
-- **Live Work Status & Conversation Thread:**
-  - Step-by-step progress pipeline: `Ticket Submitted` ➔ `Pending Review` ➔ `In Process` ➔ `Resolved`.
-  - View assigned technician, admin notes, attached screenshots, tags, and send back-and-forth replies.
-  - **Privacy Guarantee:** Members can never see internal staff-only notes.
-- **Detailed Audit Trail Accordion:** Expandable chronological history of each ticket's journey.
-- **Printable Ticket Summary (🖨️):** Print official ticket receipt directly from the member portal.
-- **Advanced Category & Priority Filters:** Search and filter active issues as well as past tickets.
-- **Older Tickets, Reactivation & Feedback:**
-  - View resolved/closed ticket history and search past issues.
-  - **Reopen Issue:** If a problem persists during the 48-hour grace period, members can reactivate the ticket straight back to `In Process`.
-  - **5-Star Rating & Feedback:** Interactive star rating and comments synced directly to the Admin portal.
-
-### 4. 💾 Instant Cross-Tab Sync (`data.js`)
-- Powered by `localStorage` with `storage` event listeners so changes made in the Member tab reflect immediately in the Admin tab (and vice versa).
+- **Create Tickets & Attachments:** Submit tickets with category, priority, tags, character-limited description, and validated screenshot uploads stored in `uploads/`.
+- **Smart Auto-Help & Knowledge Base:** Real-time troubleshooting suggestions while typing ticket titles and a searchable self-service Knowledge Base.
+- **Live Pipeline, Replies & Audit Trail:** Track `Submitted ➔ Pending Review ➔ In Process ➔ Resolved`, exchange public replies, and print privacy-safe ticket summaries.
+- **48-Hour Reopen & 5-Star Feedback:** Reopen `Resolved` tickets within 48 hours if an issue persists, and submit 1–5★ satisfaction ratings.
 
 ---
 
 ## 📁 Project Structure
 
 ```text
-Automated Support Ticket System/
-├── index.html                  # Login page with role-based routing & member picker
-├── style.css                   # Styling for login interface (Light & Dark mode)
-├── script.js                   # Login logic, member lookup & redirection
-├── admin-dashboard.html        # Admin portal (Tickets, Charts, Notifications, Settings, SLA, Members)
-├── admin.js                    # Admin logic, Chart.js analytics, SLA, CSV export, Print & Audit trail
-├── member-dashboard.html       # Member portal (Tickets, Smart Auto-Help, Notifications, attachments)
-├── member.js                   # Member logic, timeline, replies, smart suggestions, reopen & ratings
-├── dashboard.css               # Shared responsive styling (Charts, Notifications, Timeline, Light & Dark mode)
-├── data.js                     # Central state manager, notifications, audit trail, auto-close & SLA engine
-├── test_enterprise_features.js # Automated Node.js test suite (28 enterprise test cases)
-├── SRS_AND_ERD.docx            # Detailed Software Requirement Specification & ERD (Word)
-├── SRS_AND_ERD.pdf             # Software Requirement Specification & ERD (PDF)
-├── Startup_Idea_Proposal.docx  # CSE 3292 Startup Idea Proposal (Word)
-├── Startup_Idea_Proposal.pdf   # CSE 3292 Startup Idea Proposal (PDF)
-└── README.md                   # Project documentation
+automated-support-ticket-system/
+├── server.js                   # HTTP server entrypoint & static/API router
+├── package.json                # Node.js >=22.5.0 scripts & metadata
+├── .env.example                # Environment configuration template
+├── src/
+│   ├── config.js               # Environment & runtime configuration loader
+│   ├── db/
+│   │   ├── schema.sql          # 3NF relational schema (SQLite)
+│   │   └── database.js         # DB initializer & idempotent seed data
+│   ├── middleware/
+│   │   └── auth.js             # Session cookies, auth lookup & rate limiter
+│   ├── routes/
+│   │   └── api.js              # REST API endpoints (/api/*)
+│   ├── services/
+│   │   ├── ticketService.js    # Ticket lifecycle, routing, RBAC & stats
+│   │   ├── uploadService.js    # Magic-byte image upload validator & storage
+│   │   ├── sseService.js       # Server-Sent Events real-time broadcaster
+│   │   ├── emailService.js     # Outbound email/audit dispatcher
+│   │   └── kbData.js           # Knowledge Base, canned replies & smart tips
+│   ├── jobs/
+│   │   └── slaWorker.js        # Background SLA escalation & 48h auto-close job
+│   └── utils/
+│       └── security.js         # scrypt hashing, tokens & CSV sanitization
+├── index.html                  # Sign In / Register / Password Reset portal
+├── admin-dashboard.html        # Admin operations portal
+├── member-dashboard.html       # Member self-service portal
+├── api.js                      # Frontend fetch & SSE client wrapper
+├── script.js                   # Auth portal controller
+├── admin.js                    # Admin dashboard controller
+├── member.js                   # Member workspace controller
+├── data.js                     # Shared UI theme/sound helpers & unit data model
+├── style.css                   # Auth portal styles (Light & Dark mode)
+├── dashboard.css               # Dashboard styles (Light & Dark mode)
+├── uploads/                    # Uploaded ticket screenshots (git-ignored)
+├── test_enterprise_features.js # Unit tests for client/data helpers (30 tests)
+├── test_backend_api.js         # Full-stack API, DB, RBAC & worker tests (32 tests)
+├── SRS_AND_ERD.md              # Software Requirement Specification & 3NF ERD
+├── SRS_AND_ERD.docx / .pdf     # SRS & ERD documents
+├── Startup_Idea_Proposal.docx / .pdf
+└── README.md
 ```
 
 ---
 
-## 💻 How to Run
+## 💻 Setup & Running
 
-No build tools, Node.js, or backend servers are required!
+### Prerequisites
+- **Node.js `>= 22.5.0`** (uses built-in `node:sqlite`, `node:http`, and `node:crypto` — no external npm packages or C++ build tools required).
 
-1. Clone or download this repository.
-2. Open [`index.html`](index.html) by double-clicking it in your browser (Chrome, Edge, Firefox, etc.).
-3. Choose **🛡️ Admin Portal** or select any of the 10 members and click **👤 Member Portal**.
+### Run Locally
+1. Clone the repository and enter the directory:
+   ```bash
+   git clone https://github.com/mdhamzadul/automated-support-ticket-system.git
+   cd automated-support-ticket-system
+   ```
+2. *(Optional)* Create a `.env` file from `.env.example` to customize port, session secret, or demo mode:
+   ```bash
+   cp .env.example .env
+   ```
+3. Start the server:
+   ```bash
+   npm start
+   ```
+4. Open `http://127.0.0.1:8080` in your browser.
 
 ---
 
-## 🧪 Demo Credentials
+## ⚙️ Production Configuration
+
+Before deploying to production, configure `.env`:
+- `NODE_ENV=production`
+- `SESSION_SECRET=<long-random-hex-string>` (e.g. `openssl rand -hex 32`)
+- `COOKIE_SECURE=true` (when served behind HTTPS / reverse proxy)
+- `ENABLE_DEMO_LOGIN=false` (disables the 1-click demo profile switcher on the login screen)
+- Change seeded admin/member passwords after initial setup.
+
+---
+
+## 🔌 Core API Endpoints
+
+| Method & Path | Access | Purpose |
+| :--- | :--- | :--- |
+| `GET /api/health` | Public | Server & SQLite database health check |
+| `POST /api/auth/login` | Public | Authenticate user & issue `HttpOnly` session cookie |
+| `POST /api/auth/register` | Public | Register member account (if enabled) |
+| `POST /api/auth/logout` | Authenticated | Revoke session & clear cookie |
+| `GET /api/auth/me` | Authenticated | Get active user profile |
+| `POST /api/auth/forgot-password` / `reset-password` | Public | Token-based password reset |
+| `GET /api/tickets` / `POST /api/tickets` | Authenticated | List (paginated, RBAC-scoped) / create tickets |
+| `GET` / `PATCH` / `DELETE /api/tickets/:id` | Scoped / Staff | View, update status/assignee (Staff), delete (Admin) |
+| `POST /api/tickets/:id/comments` | Scoped | Add public reply or staff-only private note |
+| `POST /api/tickets/:id/reactivate` | Scoped | Reopen `Resolved` ticket within 48h window |
+| `POST /api/tickets/:id/feedback` | Scoped | Submit 1–5★ rating & comment |
+| `POST /api/uploads` | Authenticated | Upload validated PNG/JPEG/GIF/WebP screenshot |
+| `GET /api/events` | Authenticated | Real-time SSE updates stream |
+| `GET /api/stats` / `GET /api/backup` | Staff / Admin | Analytics & full JSON backup export |
+| `GET /api/settings` / `PUT /api/settings` | Scoped / Admin | Read or update SLA & system rules |
+
+---
+
+## 🧪 Demo Accounts (Development Seed)
 
 | Role / Name | Email | Password | Specialty / Access |
 | :--- | :--- | :--- | :--- |
 | **🛡️ Md Hamzadul Islam** *(Super Admin)* | `hamzadul@support.com` | `admin123` | System Architecture & Escalations |
 | **🛡️ MD. Deloyer Hossain** *(Lead Engineer)* | `deloyer@support.com` | `admin123` | Software & Billing Operations |
 | **🛡️ Rafiq Ahmed** *(DevOps Specialist)* | `rafiq@support.com` | `admin123` | Network, VPN & Infrastructure |
-| **🛡️ Tariq Hasan** *(Hardware Specialist)* | `tariq@support.com` | `admin123` | Hardware & Equipment Maintenance |
-| **👤 Member Portal (10 Accounts)** | `alex@company.com` *(or choose from dropdown)* | `password123` | Standard Member Ticket Portal |
+| **🛡️ Tariq Hasan** *(Hardware Specialist)* | `tariq@support.com` | `admin123` | Hardware, Equipment & Devices |
+| **👤 Member Portal (10 Accounts)** | `alex@company.com` | `password123` | Standard Member Ticket Portal |
 
 ---
 
 ## 🧪 Automated Testing
 
-An automated regression test suite covering all data integrity, algorithms, security filters, and SLA rules is included in `test_enterprise_features.js`.
+Run both the unit suite and the full-stack API/DB/RBAC integration suite:
 
-To run the automated tests:
 ```bash
-node test_enterprise_features.js
+npm test
 ```
 
-**Verification Results:**
-- 30 test cases covering Multi-Admin routing, Private notes privacy filter, Web Audio synthesis, Canned response templates, Knowledge Base lookups, JSON Disaster Recovery, Automated SLA Priority Escalation, and Clipboard copy utilities.
-- 100% pass rate (30 Passed, 0 Failed).
+Or run individually:
+```bash
+npm run test:unit   # Runs test_enterprise_features.js (30 tests)
+npm run test:api    # Runs test_backend_api.js (32 tests)
+```

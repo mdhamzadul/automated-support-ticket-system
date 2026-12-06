@@ -1,0 +1,166 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { URL } = require('node:url');
+
+const defaultConfig = require('./src/config');
+const { initDatabase } = require('./src/db/database');
+const TicketService = require('./src/services/ticketService');
+const UploadService = require('./src/services/uploadService');
+const SSEService = require('./src/services/sseService');
+const EmailService = require('./src/services/emailService');
+const SlaWorker = require('./src/jobs/slaWorker');
+const { createApiHandler } = require('./src/routes/api');
+
+const STATIC_MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon'
+};
+
+const PUBLIC_FILES = new Set([
+  '/',
+  '/index.html',
+  '/admin-dashboard.html',
+  '/member-dashboard.html',
+  '/style.css',
+  '/dashboard.css',
+  '/api.js',
+  '/script.js',
+  '/admin.js',
+  '/member.js',
+  '/data.js'
+]);
+
+function applySecurityHeaders(res, config) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self';"
+  );
+  if (config.corsOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', config.corsOrigin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  }
+}
+
+function createApp(overrides = {}) {
+  const config = { ...defaultConfig, ...overrides };
+  const db = initDatabase(config.dbPath);
+  const sseService = new SSEService();
+  const emailService = new EmailService(config.smtp);
+  const uploadService = new UploadService(config.uploadDir, config.maxUploadBytes);
+  const ticketService = new TicketService(db, sseService, emailService);
+  const slaWorker = new SlaWorker(ticketService, config.slaCheckIntervalMs);
+  const handleApi = createApiHandler({
+    db,
+    config,
+    ticketService,
+    uploadService,
+    sseService,
+    emailService
+  });
+
+  const server = http.createServer(async (req, res) => {
+    applySecurityHeaders(res, config);
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const pathname = urlObj.pathname;
+
+    if (pathname.startsWith('/api/')) {
+      await handleApi(req, res, urlObj);
+      return;
+    }
+
+    if (pathname.startsWith('/uploads/') && req.method === 'GET') {
+      const filename = pathname.slice('/uploads/'.length);
+      const fileInfo = uploadService.resolveSafeFile(filename);
+      if (!fileInfo) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': fileInfo.mime,
+        'Cache-Control': 'public, max-age=86400'
+      });
+      fs.createReadStream(fileInfo.fullPath).pipe(res);
+      return;
+    }
+
+    if (req.method === 'GET' && PUBLIC_FILES.has(pathname)) {
+      const relFile = pathname === '/' ? 'index.html' : pathname.slice(1);
+      const fullPath = path.join(config.rootDir, relFile);
+      if (!fs.existsSync(fullPath)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+        return;
+      }
+      const ext = path.extname(fullPath);
+      res.writeHead(200, { 'Content-Type': STATIC_MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(fullPath).pipe(res);
+      return;
+    }
+
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not Found');
+  });
+
+  return {
+    server,
+    db,
+    config,
+    ticketService,
+    uploadService,
+    sseService,
+    slaWorker,
+    close() {
+      slaWorker.stop();
+      sseService.closeAll();
+      return new Promise((resolve) => {
+        server.close(() => {
+          try {
+            db.close();
+          } catch {
+            // ignore
+          }
+          resolve();
+        });
+      });
+    }
+  };
+}
+
+if (require.main === module) {
+  const app = createApp();
+  app.slaWorker.start();
+  app.server.listen(app.config.port, app.config.host, () => {
+    console.log(`Support Desk Server running at http://${app.config.host}:${app.config.port} (${app.config.nodeEnv})`);
+  });
+
+  const shutdown = async () => {
+    await app.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+module.exports = { createApp };

@@ -222,7 +222,7 @@ const DEFAULT_TICKETS = [
       { action: 'Technician Assigned', by: 'System Engine', role: 'admin', time: '2026-11-08 09:31', detail: 'Auto-assigned to Rafiq Ahmed (DevOps & IT).' },
       { action: 'Status Updated', by: 'Rafiq Ahmed', role: 'admin', time: '2026-11-09 11:15', detail: 'Moved to In Progress. Note: Investigating VPN gateway timeout logs.' },
       { action: 'Admin Reply', by: 'Rafiq Ahmed', role: 'admin', time: '2026-11-09 11:15', detail: 'Checking firewall session timeout settings now.' },
-      { action: 'Internal Note Added', by: 'Rafiq Ahmed', role: 'admin', time: '2026-11-09 11:20', detail: '🔒 [Private Note]: Gateway session timeout extended from 300s to 1800s.' }
+      { action: 'Internal Note Added', by: 'Rafiq Ahmed', role: 'admin', time: '2026-11-09 11:20', isPrivate: true, detail: '🔒 [Private Note]: Gateway session timeout extended from 300s to 1800s.' }
     ]
   },
   {
@@ -530,6 +530,9 @@ const DataStore = {
         // Members must NOT see internal staff private notes!
         copy.comments = copy.comments.filter(c => !c.isPrivate);
       }
+      if (Array.isArray(copy.auditTrail)) {
+        copy.auditTrail = copy.auditTrail.filter(a => !a.isPrivate);
+      }
       return copy;
     });
   },
@@ -833,6 +836,7 @@ const DataStore = {
       by: commentObj.sender,
       role: commentObj.role,
       time,
+      isPrivate: isStaffNote,
       detail: (isStaffNote ? '🔒 [Staff Only]: ' : '') + (commentObj.text.length > 60 ? `${commentObj.text.substring(0, 60)}...` : commentObj.text)
     });
 

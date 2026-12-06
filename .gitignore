@@ -2,3 +2,17 @@
 .DS_Store
 Thumbs.db
 *.log
+
+# Dependencies & Environment
+node_modules/
+.env
+.env.local
+
+# Local Database & Uploaded Files
+data/*.db
+data/*.db-*
+uploads/*
+!uploads/.gitkeep
+
+# Local Implementation Plan (Do NOT push to git)
+IMPLEMENTATION_PLAN.md

@@ -1,0 +1,25 @@
+{
+  "name": "automated-support-ticket-system",
+  "version": "3.0.0",
+  "description": "Full-stack Automated Support Ticket System with RBAC, 3NF SQLite database, SLA escalation, 48h auto-close worker, and real-time SSE updates.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node test_enterprise_features.js && node test_backend_api.js",
+    "test:unit": "node test_enterprise_features.js",
+    "test:api": "node test_backend_api.js"
+  },
+  "keywords": [
+    "support-ticket-system",
+    "helpdesk",
+    "sla",
+    "rbac",
+    "sqlite",
+    "nodejs"
+  ],
+  "license": "MIT"
+}

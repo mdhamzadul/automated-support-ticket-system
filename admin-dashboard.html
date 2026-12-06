@@ -189,6 +189,7 @@
             </tbody>
           </table>
         </div>
+        <div id="ticketsPaginationBar" style="display:flex; justify-content:space-between; align-items:center; padding:12px 20px; border-top:1px solid var(--border); font-size:13px;"></div>
       </div>
     </section>
 
@@ -283,15 +284,10 @@
 
           <hr style="margin: 32px 0 24px 0; border: none; border-top: 1px solid var(--border);">
 
-          <h3 style="font-size: 15px; margin-bottom: 6px;">💾 Data Backup & Disaster Recovery</h3>
-          <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px;">Export entire system state (tickets, comments, staff, activity logs, settings) to a JSON file, or restore from a backup.</p>
+          <h3 style="font-size: 15px; margin-bottom: 6px;">💾 Data Backup Export</h3>
+          <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px;">Export entire database state (tickets, comments, staff, activity logs, settings) to a JSON snapshot file.</p>
           <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
             <button type="button" class="btn-primary" id="exportBackupBtn">📥 Download JSON Backup</button>
-            <label class="btn-secondary" style="margin: 0; cursor: pointer; display: inline-flex; align-items: center;">
-              📤 Restore from Backup
-              <input type="file" id="importBackupFile" accept=".json" style="display: none;">
-            </label>
-            <button type="button" class="btn-danger" id="factoryResetBtn">⚠️ Factory Reset System</button>
           </div>
         </div>
       </div>
@@ -494,6 +490,10 @@
               </select>
             </div>
           </div>
+          <div class="form-group">
+            <label for="newMemberPassword">Initial Password *</label>
+            <input type="password" id="newMemberPassword" minlength="8" placeholder="Minimum 8 characters" required>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" id="cancelAddMemberBtn">Cancel</button>
@@ -544,6 +544,7 @@
   <div class="toast-notice" id="toast">Saved successfully!</div>
 
   <script src="data.js"></script>
+  <script src="api.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>
