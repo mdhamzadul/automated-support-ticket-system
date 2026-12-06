@@ -11,6 +11,7 @@ node_modules/
 # Local Database & Uploaded Files
 data/*.db
 data/*.db-*
+data/.session_secret
 uploads/*
 !uploads/.gitkeep
 

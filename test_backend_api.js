@@ -1,9 +1,11 @@
 'use strict';
 
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('./server');
+const EmailService = require('./src/services/emailService');
 
 let passed = 0;
 let failed = 0;
@@ -18,8 +20,8 @@ function assert(condition, message) {
   }
 }
 
-async function httpReq(baseUrl, pathname, { method = 'GET', body, cookie } = {}) {
-  const headers = {};
+async function httpReq(baseUrl, pathname, { method = 'GET', body, cookie, headers: extraHeaders = {} } = {}) {
+  const headers = { ...extraHeaders };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers['Cookie'] = cookie;
   const res = await fetch(`${baseUrl}${pathname}`, {
@@ -307,6 +309,152 @@ async function run() {
     await httpReq(baseUrl, '/api/auth/logout', { method: 'POST', cookie: alexCookie });
     const afterLogout = await httpReq(baseUrl, '/api/auth/me', { cookie: alexCookie });
     assert(afterLogout.status === 401, 'Session invalidated after logout (401)');
+
+    // 7. Production Hardening: CSRF, Change Password, User Deactivation, Orphan Upload Cleanup, Prod Seeding & SMTP
+    console.log('\n[Suite 7: Production Hardening (CSRF, User Lifecycle, Cleanup, Prod Seed & SMTP)]');
+    const csrfBlocked = await httpReq(baseUrl, '/api/tickets', {
+      method: 'POST',
+      cookie: adminCookie,
+      headers: { Origin: 'https://attacker.example.com' },
+      body: { title: 'CSRF test', category: 'Software', priority: 'Low', description: 'Should fail' }
+    });
+    assert(csrfBlocked.status === 403, 'Cross-origin POST rejected with 403 (CSRF protection)');
+
+    // Change password
+    const chgRes = await httpReq(baseUrl, '/api/auth/change-password', {
+      method: 'POST',
+      cookie: extractSessionCookie(newLoginRes.setCookie),
+      body: { currentPassword: 'newpassword456', newPassword: 'finalpassword789' }
+    });
+    assert(chgRes.status === 200, 'Authenticated user changed password');
+    const oldPwLogin = await httpReq(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'ayesha@company.com', password: 'newpassword456' }
+    });
+    assert(oldPwLogin.status === 401, 'Old password rejected after change-password');
+    const newPwLogin = await httpReq(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'ayesha@company.com', password: 'finalpassword789' }
+    });
+    const ayeshaCookie = extractSessionCookie(newPwLogin.setCookie);
+    assert(newPwLogin.status === 200 && Boolean(ayeshaCookie), 'Login with new password succeeded');
+
+    // User deactivation revokes session immediately
+    const ayeshaUserId = newPwLogin.data.user.userId;
+    const deactRes = await httpReq(baseUrl, `/api/users/${ayeshaUserId}/status`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { status: 'Inactive' }
+    });
+    assert(deactRes.status === 200 && deactRes.data.user.status === 'Inactive', 'Admin deactivated member account');
+    const ayeshaAfterDeact = await httpReq(baseUrl, '/api/auth/me', { cookie: ayeshaCookie });
+    assert(ayeshaAfterDeact.status === 401, 'Deactivated user session immediately revoked (401)');
+    const selfDeact = await httpReq(baseUrl, `/api/users/${adminLogin.data.user.userId}/status`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { status: 'Inactive' }
+    });
+    assert(selfDeact.status === 400, 'Admin prevented from deactivating own active account');
+
+    // Deleting ticket removes uploaded image file from disk
+    const uploadedFilename = goodUpload.data.url.slice('/uploads/'.length);
+    const uploadedDiskPath = path.join(uploadDir, uploadedFilename);
+    assert(fs.existsSync(uploadedDiskPath), 'Uploaded screenshot exists on disk before ticket deletion');
+    const delRes = await httpReq(baseUrl, `/api/tickets/${createdId}`, {
+      method: 'DELETE',
+      cookie: adminCookie
+    });
+    assert(delRes.status === 200 && !fs.existsSync(uploadedDiskPath), 'Deleting ticket removes orphan attachment file from disk');
+
+    // Production seeding check (seedDemoData=false)
+    const prodTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'support-desk-prod-'));
+    const prodApp = createApp({
+      host: '127.0.0.1',
+      port: 0,
+      nodeEnv: 'production',
+      seedDemoData: false,
+      enableDemoLogin: false,
+      cookieSecure: false,
+      adminSeed: { name: 'Prod Owner', email: 'owner@prod.io', password: 'ProdStrongPassword!99' },
+      dbPath: path.join(prodTmpDir, 'prod.db'),
+      uploadDir: path.join(prodTmpDir, 'uploads'),
+      sessionSecret: 'prod-secret-at-least-32-chars-long-xyz'
+    });
+    await new Promise(resolve => prodApp.server.listen(0, '127.0.0.1', resolve));
+    const prodUrl = `http://127.0.0.1:${prodApp.server.address().port}`;
+    try {
+      const demoAttempt = await httpReq(prodUrl, '/api/auth/login', {
+        method: 'POST',
+        body: { email: 'alex@company.com', password: 'password123' }
+      });
+      assert(demoAttempt.status === 401, 'Production DB does NOT seed default demo accounts');
+      const prodAdminLogin = await httpReq(prodUrl, '/api/auth/login', {
+        method: 'POST',
+        body: { email: 'owner@prod.io', password: 'ProdStrongPassword!99' }
+      });
+      assert(prodAdminLogin.status === 200 && prodAdminLogin.data.user.role === 'admin', 'Production bootstrap Super Admin login succeeded');
+      const prodBoot = await httpReq(prodUrl, '/api/bootstrap');
+      assert(prodBoot.data.enableDemoLogin === false && !prodBoot.data.demoAdmins, 'Production bootstrap hides demo accounts');
+    } finally {
+      await prodApp.close();
+      fs.rmSync(prodTmpDir, { recursive: true, force: true });
+    }
+
+    // Real SMTP client delivery test against local mock SMTP socket server
+    let smtpReceived = '';
+    const smtpServer = net.createServer((socket) => {
+      socket.write('220 mock.smtp.local ESMTP Ready\r\n');
+      let inData = false;
+      let buf = '';
+      socket.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        while (buf.includes('\r\n')) {
+          const idx = buf.indexOf('\r\n');
+          const line = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          if (inData) {
+            if (line === '.') {
+              inData = false;
+              socket.write('250 2.0.0 OK queued\r\n');
+            } else {
+              smtpReceived += line + '\n';
+            }
+          } else if (/^EHLO/i.test(line)) {
+            socket.write('250-mock.smtp.local\r\n250 AUTH PLAIN\r\n');
+          } else if (/^AUTH PLAIN/i.test(line)) {
+            socket.write('235 2.7.0 Authentication successful\r\n');
+          } else if (/^(MAIL FROM|RCPT TO)/i.test(line)) {
+            socket.write('250 2.1.0 OK\r\n');
+          } else if (/^DATA/i.test(line)) {
+            inData = true;
+            socket.write('354 End data with <CR><LF>.<CR><LF>\r\n');
+          } else if (/^QUIT/i.test(line)) {
+            socket.write('221 Bye\r\n');
+            socket.end();
+          }
+        }
+      });
+    });
+    await new Promise(resolve => smtpServer.listen(0, '127.0.0.1', resolve));
+    const smtpPort = smtpServer.address().port;
+    try {
+      const mailer = new EmailService({
+        host: '127.0.0.1',
+        port: smtpPort,
+        secure: false,
+        user: 'bot',
+        pass: 'secret',
+        from: 'noreply@prod.io'
+      });
+      const mailRes = await mailer.sendMail({
+        to: 'user@prod.io',
+        subject: 'Ticket Resolved',
+        text: 'Your issue TCK-1005 is resolved.'
+      });
+      assert(mailRes.delivered === true && smtpReceived.includes('Subject: Ticket Resolved'), 'Real SMTP transport delivered email over socket');
+    } finally {
+      await new Promise(resolve => smtpServer.close(resolve));
+    }
   } finally {
     await app.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

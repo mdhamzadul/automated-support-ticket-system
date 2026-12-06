@@ -37,29 +37,68 @@ function parseIntSafe(value, fallback) {
 }
 
 const nodeEnv = process.env.NODE_ENV || 'development';
-const defaultSecret = crypto.randomBytes(32).toString('hex');
-if (nodeEnv === 'production' && !process.env.SESSION_SECRET) {
-  console.warn('[Config Warning] SESSION_SECRET is not set in production; sessions will invalidate on server restart.');
+const isProd = nodeEnv === 'production';
+const dbPath = path.resolve(ROOT_DIR, process.env.DB_PATH || './data/support_desk.db');
+
+function resolveSessionSecret() {
+  const configured = (process.env.SESSION_SECRET || '').trim();
+  const weakPlaceholders = new Set([
+    '',
+    'change-this-to-a-long-random-secret-in-production',
+    'secret',
+    'changeme'
+  ]);
+  if (configured && !weakPlaceholders.has(configured) && configured.length >= 24) {
+    return configured;
+  }
+  if (isProd) {
+    console.warn('[Config Warning] Strong SESSION_SECRET (>=24 chars) is recommended in production.');
+  }
+  // Persist a generated secret next to the DB so restarts do not invalidate all active sessions
+  if (dbPath !== ':memory:') {
+    const secretFile = path.join(path.dirname(dbPath), '.session_secret');
+    try {
+      if (fs.existsSync(secretFile)) {
+        const saved = fs.readFileSync(secretFile, 'utf8').trim();
+        if (saved.length >= 32) return saved;
+      }
+      fs.mkdirSync(path.dirname(secretFile), { recursive: true });
+      const generated = crypto.randomBytes(32).toString('hex');
+      fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+      return generated;
+    } catch {
+      // fall back to ephemeral secret
+    }
+  }
+  return crypto.randomBytes(32).toString('hex');
 }
 
 const config = {
   rootDir: ROOT_DIR,
   nodeEnv,
-  isProd: nodeEnv === 'production',
-  host: process.env.HOST || '127.0.0.1',
+  isProd,
+  host: process.env.HOST || (isProd ? '0.0.0.0' : '127.0.0.1'),
   port: parseIntSafe(process.env.PORT, 8080),
-  sessionSecret: process.env.SESSION_SECRET || defaultSecret,
+  sessionSecret: resolveSessionSecret(),
   sessionTtlMs: parseIntSafe(process.env.SESSION_TTL_HOURS, 24) * 60 * 60 * 1000,
-  cookieSecure: parseBool(process.env.COOKIE_SECURE, nodeEnv === 'production'),
-  enableDemoLogin: parseBool(process.env.ENABLE_DEMO_LOGIN, nodeEnv !== 'production'),
-  dbPath: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/support_desk.db'),
+  cookieSecure: parseBool(process.env.COOKIE_SECURE, isProd),
+  enableDemoLogin: parseBool(process.env.ENABLE_DEMO_LOGIN, !isProd),
+  seedDemoData: parseBool(process.env.SEED_DEMO_DATA, !isProd),
+  adminSeed: {
+    name: (process.env.ADMIN_NAME || 'System Administrator').trim(),
+    email: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(),
+    password: process.env.ADMIN_PASSWORD || ''
+  },
+  dbPath,
   uploadDir: path.resolve(ROOT_DIR, process.env.UPLOAD_DIR || './uploads'),
   maxUploadBytes: parseIntSafe(process.env.MAX_UPLOAD_BYTES, 2 * 1024 * 1024),
   slaCheckIntervalMs: parseIntSafe(process.env.SLA_CHECK_INTERVAL_MS, 30000),
   corsOrigin: (process.env.CORS_ORIGIN || '').trim(),
+  trustProxy: parseBool(process.env.TRUST_PROXY, false),
   smtp: {
     host: (process.env.SMTP_HOST || '').trim(),
     port: parseIntSafe(process.env.SMTP_PORT, 587),
+    secure: parseBool(process.env.SMTP_SECURE, false),
     user: (process.env.SMTP_USER || '').trim(),
     pass: (process.env.SMTP_PASS || '').trim(),
     from: (process.env.SMTP_FROM || 'support@company.com').trim()

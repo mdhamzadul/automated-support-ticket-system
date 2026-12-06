@@ -69,6 +69,19 @@ class UploadService {
     const sig = SIGNATURES.find(s => s.ext === ext);
     return { fullPath, mime: sig ? sig.mime : 'application/octet-stream' };
   }
+
+  deleteByUrl(url) {
+    if (!url || typeof url !== 'string' || !url.startsWith('/uploads/')) return false;
+    const filename = url.slice('/uploads/'.length);
+    const info = this.resolveSafeFile(filename);
+    if (!info) return false;
+    try {
+      fs.unlinkSync(info.fullPath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 module.exports = UploadService;

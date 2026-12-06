@@ -1,0 +1,14 @@
+.git
+.vscode
+node_modules
+.env
+.env.local
+data/*.db
+data/*.db-*
+data/.session_secret
+uploads/*
+!uploads/.gitkeep
+IMPLEMENTATION_PLAN.md
+*.docx
+*.pdf
+*.log

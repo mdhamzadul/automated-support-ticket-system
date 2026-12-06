@@ -114,8 +114,17 @@ class RateLimiter {
     this.hits = new Map();
   }
 
+  prune(now) {
+    for (const [k, list] of this.hits.entries()) {
+      const fresh = list.filter(ts => now - ts < this.windowMs);
+      if (fresh.length === 0) this.hits.delete(k);
+      else this.hits.set(k, fresh);
+    }
+  }
+
   check(key) {
     const now = Date.now();
+    if (this.hits.size > 1000) this.prune(now);
     const list = (this.hits.get(key) || []).filter(ts => now - ts < this.windowMs);
     if (list.length >= this.maxRequests) {
       this.hits.set(key, list);

@@ -2,17 +2,18 @@
 
 const crypto = require('node:crypto');
 const { formatDateTime, hashPassword } = require('../utils/security');
-const { getOrCreateRole, getOrCreateDepartment } = require('../db/database');
+const { runInTransaction, getOrCreateRole, getOrCreateDepartment } = require('../db/database');
 
 const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 const VALID_PRIORITIES = new Set(['Low', 'Medium', 'High', 'Urgent']);
 const VALID_STATUSES = new Set(['Pending', 'In Progress', 'Resolved', 'Closed']);
 
 class TicketService {
-  constructor(db, sseService = null, emailService = null) {
+  constructor(db, sseService = null, emailService = null, uploadService = null) {
     this.db = db;
     this.sse = sseService;
     this.email = emailService;
+    this.upload = uploadService;
   }
 
   isStaff(user) {
@@ -193,6 +194,59 @@ class TicketService {
       joinedAt,
       ticketCount: 0
     };
+  }
+
+  nextTicketId() {
+    this.db.prepare('UPDATE system_settings SET ticket_seq = ticket_seq + 1 WHERE setting_id = 1').run();
+    const row = this.db.prepare('SELECT ticket_seq FROM system_settings WHERE setting_id = 1').get();
+    let seq = row ? Number(row.ticket_seq) : 1005;
+    let candidate = `TCK-${seq}`;
+    while (this.db.prepare('SELECT 1 FROM tickets WHERE ticket_id = ?').get(candidate)) {
+      seq++;
+      candidate = `TCK-${seq}`;
+    }
+    this.db.prepare('UPDATE system_settings SET ticket_seq = ? WHERE setting_id = 1').run(seq);
+    return candidate;
+  }
+
+  setUserStatus(adminUser, targetUserId, nextStatus) {
+    if (!adminUser || adminUser.roleName !== 'Admin') {
+      const err = new Error('Forbidden: Only administrators can change user status.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!['Active', 'Inactive'].includes(nextStatus)) {
+      const err = new Error('Status must be Active or Inactive.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const idNum = Number(targetUserId);
+    if (!Number.isInteger(idNum) || idNum <= 0) {
+      const err = new Error('Invalid user ID.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (idNum === adminUser.userId && nextStatus === 'Inactive') {
+      const err = new Error('You cannot deactivate your own active administrator account.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const existing = this.db.prepare('SELECT user_id, full_name, email, status FROM users WHERE user_id = ?').get(idNum);
+    if (!existing) {
+      const err = new Error('User not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    runInTransaction(this.db, () => {
+      this.db.prepare('UPDATE users SET status = ? WHERE user_id = ?').run(nextStatus, idNum);
+      if (nextStatus === 'Inactive') {
+        this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(idNum);
+      }
+    });
+
+    return { userId: idNum, name: existing.full_name, email: existing.email, status: nextStatus };
   }
 
   getAutoAssignee(categoryName) {
@@ -549,21 +603,9 @@ class TicketService {
       throw err;
     }
 
-    let catRow = this.db.prepare('SELECT category_id FROM categories WHERE category_name = ?').get(categoryName);
-    if (!catRow) {
-      this.db.prepare('INSERT OR IGNORE INTO categories (category_name) VALUES (?)').run(categoryName);
-      catRow = this.db.prepare('SELECT category_id FROM categories WHERE category_name = ?').get(categoryName);
-    }
-
-    let ticketId;
-    do {
-      ticketId = `TCK-${crypto.randomInt(1000, 9999)}`;
-    } while (this.db.prepare('SELECT 1 FROM tickets WHERE ticket_id = ?').get(ticketId));
-
     const now = new Date();
     const nowIso = now.toISOString();
     const nowStr = formatDateTime(now);
-    const assignment = this.getAutoAssignee(categoryName);
 
     let tags = Array.isArray(payload.tags)
       ? payload.tags.map(t => String(t).trim()).filter(Boolean).slice(0, 8)
@@ -576,36 +618,49 @@ class TicketService {
       ? payload.attachmentUrl
       : null;
 
-    this.db.prepare(`
-      INSERT INTO tickets (
-        ticket_id, title, description, priority, status, admin_note, attachment_url,
-        member_id, assigned_to_id, category_id, tags_json, created_at, created_at_iso, updated_at
-      ) VALUES (?, ?, ?, ?, 'Pending', '', ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      ticketId, title, description, priority, attachmentUrl,
-      user.userId, assignment.userId, catRow.category_id, JSON.stringify(tags),
-      nowStr, nowIso, nowStr
-    );
+    const ticketId = runInTransaction(this.db, () => {
+      let catRow = this.db.prepare('SELECT category_id FROM categories WHERE category_name = ?').get(categoryName);
+      if (!catRow) {
+        this.db.prepare('INSERT OR IGNORE INTO categories (category_name) VALUES (?)').run(categoryName);
+        catRow = this.db.prepare('SELECT category_id FROM categories WHERE category_name = ?').get(categoryName);
+      }
 
-    const insertAudit = this.db.prepare(`
-      INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-    `);
-    insertAudit.run(
-      ticketId, user.userId, user.name, 'member', 'Ticket Created',
-      `Submitted issue in category: ${categoryName} with priority: ${priority}.`, nowStr
-    );
-    insertAudit.run(
-      ticketId, assignment.userId, 'System Decision Engine', 'admin', 'Technician Assigned',
-      assignment.explanation, nowStr
-    );
+      const newId = this.nextTicketId();
+      const assignment = this.getAutoAssignee(categoryName);
 
-    this.createNotification({
-      title: 'New Support Ticket Created',
-      message: `${user.name} submitted ${ticketId} ("${title}"). ${assignment.explanation}`,
-      ticketId,
-      targetRole: 'admin',
-      targetUserId: assignment.userId
+      this.db.prepare(`
+        INSERT INTO tickets (
+          ticket_id, title, description, priority, status, admin_note, attachment_url,
+          member_id, assigned_to_id, category_id, tags_json, created_at, created_at_iso, updated_at
+        ) VALUES (?, ?, ?, ?, 'Pending', '', ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        newId, title, description, priority, attachmentUrl,
+        user.userId, assignment.userId, catRow.category_id, JSON.stringify(tags),
+        nowStr, nowIso, nowStr
+      );
+
+      const insertAudit = this.db.prepare(`
+        INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+      `);
+      insertAudit.run(
+        newId, user.userId, user.name, 'member', 'Ticket Created',
+        `Submitted issue in category: ${categoryName} with priority: ${priority}.`, nowStr
+      );
+      insertAudit.run(
+        newId, assignment.userId, 'System Decision Engine', 'admin', 'Technician Assigned',
+        assignment.explanation, nowStr
+      );
+
+      this.createNotification({
+        title: 'New Support Ticket Created',
+        message: `${user.name} submitted ${newId} ("${title}"). ${assignment.explanation}`,
+        ticketId: newId,
+        targetRole: 'admin',
+        targetUserId: assignment.userId
+      });
+
+      return newId;
     });
 
     if (this.sse) {
@@ -672,51 +727,53 @@ class TicketService {
       autoClosed = 0;
     }
 
-    this.db.prepare(`
-      UPDATE tickets
-      SET status = ?, priority = ?, admin_note = ?, assigned_to_id = ?,
-          updated_at = ?, resolved_at = ?, auto_close_at = ?, closed_at = ?, auto_closed = ?
-      WHERE ticket_id = ?
-    `).run(newStatus, newPriority, newNote, newAssignedId, nowStr, resolvedAt, autoCloseAt, closedAt, autoClosed, ticketId);
+    runInTransaction(this.db, () => {
+      this.db.prepare(`
+        UPDATE tickets
+        SET status = ?, priority = ?, admin_note = ?, assigned_to_id = ?,
+            updated_at = ?, resolved_at = ?, auto_close_at = ?, closed_at = ?, auto_closed = ?
+        WHERE ticket_id = ?
+      `).run(newStatus, newPriority, newNote, newAssignedId, nowStr, resolvedAt, autoCloseAt, closedAt, autoClosed, ticketId);
 
-    const insertAudit = this.db.prepare(`
-      INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
-      VALUES (?, ?, ?, 'admin', ?, ?, 0, ?)
-    `);
+      const insertAudit = this.db.prepare(`
+        INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
+        VALUES (?, ?, ?, 'admin', ?, ?, 0, ?)
+      `);
 
-    if (newAssignedId !== row.assigned_to_id) {
-      const tech = newAssignedId ? this.db.prepare('SELECT full_name, designation FROM users WHERE user_id = ?').get(newAssignedId) : null;
-      const techLabel = tech ? `${tech.full_name} (${tech.designation})` : 'Unassigned';
-      insertAudit.run(ticketId, user.userId, user.name, 'Technician Reassigned', `Assigned technician changed to ${techLabel}.`, nowStr);
-    }
+      if (newAssignedId !== row.assigned_to_id) {
+        const tech = newAssignedId ? this.db.prepare('SELECT full_name, designation FROM users WHERE user_id = ?').get(newAssignedId) : null;
+        const techLabel = tech ? `${tech.full_name} (${tech.designation})` : 'Unassigned';
+        insertAudit.run(ticketId, user.userId, user.name, 'Technician Reassigned', `Assigned technician changed to ${techLabel}.`, nowStr);
+      }
 
-    if (newStatus !== row.status) {
-      insertAudit.run(
-        ticketId, user.userId, user.name, `Status Changed to ${newStatus}`,
-        newNote ? `Admin Note: ${newNote}` : `Status transitioned from ${row.status} to ${newStatus}.`,
-        nowStr
-      );
-    } else if (newNote !== row.admin_note && newNote) {
-      insertAudit.run(ticketId, user.userId, user.name, 'Admin Note Updated', newNote, nowStr);
-    }
+      if (newStatus !== row.status) {
+        insertAudit.run(
+          ticketId, user.userId, user.name, `Status Changed to ${newStatus}`,
+          newNote ? `Admin Note: ${newNote}` : `Status transitioned from ${row.status} to ${newStatus}.`,
+          nowStr
+        );
+      } else if (newNote !== row.admin_note && newNote) {
+        insertAudit.run(ticketId, user.userId, user.name, 'Admin Note Updated', newNote, nowStr);
+      }
 
-    if (newStatus === 'Resolved' && row.status !== 'Resolved') {
-      this.createNotification({
-        title: 'Ticket Marked as Resolved',
-        message: `Your ticket ${ticketId} has been resolved. 48h verification window active.`,
-        ticketId,
-        targetRole: 'member',
-        targetUserId: row.member_id
-      });
-    } else if (newStatus !== row.status) {
-      this.createNotification({
-        title: `Ticket Status Updated: ${newStatus}`,
-        message: `Ticket ${ticketId} is now ${newStatus}.`,
-        ticketId,
-        targetRole: 'member',
-        targetUserId: row.member_id
-      });
-    }
+      if (newStatus === 'Resolved' && row.status !== 'Resolved') {
+        this.createNotification({
+          title: 'Ticket Marked as Resolved',
+          message: `Your ticket ${ticketId} has been resolved. 48h verification window active.`,
+          ticketId,
+          targetRole: 'member',
+          targetUserId: row.member_id
+        });
+      } else if (newStatus !== row.status) {
+        this.createNotification({
+          title: `Ticket Status Updated: ${newStatus}`,
+          message: `Ticket ${ticketId} is now ${newStatus}.`,
+          ticketId,
+          targetRole: 'member',
+          targetUserId: row.member_id
+        });
+      }
+    });
 
     if (this.sse) {
       this.sse.broadcast('tickets:updated', { ticketId, action: 'updated' });
@@ -751,46 +808,48 @@ class TicketService {
     const staffPrivate = isStaffUser ? Boolean(isPrivate) : false;
     const nowStr = formatDateTime(new Date());
 
-    this.db.prepare(`
-      INSERT INTO ticket_comments (ticket_id, sender_id, message, is_private, created_at)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(ticketId, user.userId, cleanText, staffPrivate ? 1 : 0, nowStr);
+    runInTransaction(this.db, () => {
+      this.db.prepare(`
+        INSERT INTO ticket_comments (ticket_id, sender_id, message, is_private, created_at)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(ticketId, user.userId, cleanText, staffPrivate ? 1 : 0, nowStr);
 
-    this.db.prepare('UPDATE tickets SET updated_at = ? WHERE ticket_id = ?').run(nowStr, ticketId);
+      this.db.prepare('UPDATE tickets SET updated_at = ? WHERE ticket_id = ?').run(nowStr, ticketId);
 
-    this.db.prepare(`
-      INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      ticketId,
-      user.userId,
-      user.name,
-      isStaffUser ? 'admin' : 'member',
-      staffPrivate ? 'Internal Note Added' : `${isStaffUser ? 'Admin' : 'Member'} Replied`,
-      (staffPrivate ? '🔒 [Staff Only]: ' : '') + (cleanText.length > 80 ? `${cleanText.slice(0, 80)}...` : cleanText),
-      staffPrivate ? 1 : 0,
-      nowStr
-    );
+      this.db.prepare(`
+        INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        ticketId,
+        user.userId,
+        user.name,
+        isStaffUser ? 'admin' : 'member',
+        staffPrivate ? 'Internal Note Added' : `${isStaffUser ? 'Admin' : 'Member'} Replied`,
+        (staffPrivate ? '🔒 [Staff Only]: ' : '') + (cleanText.length > 80 ? `${cleanText.slice(0, 80)}...` : cleanText),
+        staffPrivate ? 1 : 0,
+        nowStr
+      );
 
-    if (!staffPrivate) {
-      if (isStaffUser) {
-        this.createNotification({
-          title: `Reply on ${ticketId}`,
-          message: `${user.name}: "${cleanText.slice(0, 45)}${cleanText.length > 45 ? '...' : ''}"`,
-          ticketId,
-          targetRole: 'member',
-          targetUserId: row.member_id
-        });
-      } else {
-        this.createNotification({
-          title: `Member Reply on ${ticketId}`,
-          message: `${user.name} replied on ticket ${ticketId}.`,
-          ticketId,
-          targetRole: 'admin',
-          targetUserId: row.assigned_to_id || null
-        });
+      if (!staffPrivate) {
+        if (isStaffUser) {
+          this.createNotification({
+            title: `Reply on ${ticketId}`,
+            message: `${user.name}: "${cleanText.slice(0, 45)}${cleanText.length > 45 ? '...' : ''}"`,
+            ticketId,
+            targetRole: 'member',
+            targetUserId: row.member_id
+          });
+        } else {
+          this.createNotification({
+            title: `Member Reply on ${ticketId}`,
+            message: `${user.name} replied on ticket ${ticketId}.`,
+            ticketId,
+            targetRole: 'admin',
+            targetUserId: row.assigned_to_id || null
+          });
+        }
       }
-    }
+    });
 
     if (this.sse) {
       this.sse.broadcast('tickets:updated', { ticketId, action: 'commented' });
@@ -823,23 +882,25 @@ class TicketService {
     const nowStr = formatDateTime(new Date());
     const nextDesc = `${row.description}\n\n[🔄 Reactivated by ${user.name} on ${nowStr}]: ${note}`;
 
-    this.db.prepare(`
-      UPDATE tickets
-      SET status = 'In Progress', description = ?, resolved_at = NULL, auto_close_at = NULL, updated_at = ?
-      WHERE ticket_id = ?
-    `).run(nextDesc, nowStr, ticketId);
+    runInTransaction(this.db, () => {
+      this.db.prepare(`
+        UPDATE tickets
+        SET status = 'In Progress', description = ?, resolved_at = NULL, auto_close_at = NULL, updated_at = ?
+        WHERE ticket_id = ?
+      `).run(nextDesc, nowStr, ticketId);
 
-    this.db.prepare(`
-      INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
-      VALUES (?, ?, ?, ?, 'Reactivated by Member', ?, 0, ?)
-    `).run(ticketId, user.userId, user.name, isStaffUser ? 'admin' : 'member', `Issue reopened: ${note}`, nowStr);
+      this.db.prepare(`
+        INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
+        VALUES (?, ?, ?, ?, 'Reactivated by Member', ?, 0, ?)
+      `).run(ticketId, user.userId, user.name, isStaffUser ? 'admin' : 'member', `Issue reopened: ${note}`, nowStr);
 
-    this.createNotification({
-      title: `Ticket ${ticketId} Reactivated`,
-      message: `${user.name} reactivated resolved ticket ${ticketId}. Reason: "${note.slice(0, 40)}"`,
-      ticketId,
-      targetRole: 'admin',
-      targetUserId: row.assigned_to_id || null
+      this.createNotification({
+        title: `Ticket ${ticketId} Reactivated`,
+        message: `${user.name} reactivated resolved ticket ${ticketId}. Reason: "${note.slice(0, 40)}"`,
+        ticketId,
+        targetRole: 'admin',
+        targetUserId: row.assigned_to_id || null
+      });
     });
 
     if (this.sse) {
@@ -879,23 +940,25 @@ class TicketService {
     const nowIso = new Date().toISOString();
     const nowStr = formatDateTime(new Date());
 
-    this.db.prepare(`
-      INSERT INTO ticket_feedback (ticket_id, rating, comment, submitted_at)
-      VALUES (?, ?, ?, ?)
-      ON CONFLICT(ticket_id) DO UPDATE SET rating = excluded.rating, comment = excluded.comment, submitted_at = excluded.submitted_at
-    `).run(ticketId, numRating, cleanComment, nowIso);
+    runInTransaction(this.db, () => {
+      this.db.prepare(`
+        INSERT INTO ticket_feedback (ticket_id, rating, comment, submitted_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(ticket_id) DO UPDATE SET rating = excluded.rating, comment = excluded.comment, submitted_at = excluded.submitted_at
+      `).run(ticketId, numRating, cleanComment, nowIso);
 
-    this.db.prepare(`
-      INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
-      VALUES (?, ?, ?, 'member', 'Member Feedback Submitted', ?, 0, ?)
-    `).run(ticketId, user.userId, user.name, `Rated ${numRating} ★: "${cleanComment}"`, nowStr);
+      this.db.prepare(`
+        INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
+        VALUES (?, ?, ?, 'member', 'Member Feedback Submitted', ?, 0, ?)
+      `).run(ticketId, user.userId, user.name, `Rated ${numRating} ★: "${cleanComment}"`, nowStr);
 
-    this.createNotification({
-      title: `New Rating for ${ticketId} (${numRating} ★)`,
-      message: `${user.name} left a ${numRating}-star review: "${cleanComment.slice(0, 40)}"`,
-      ticketId,
-      targetRole: 'admin',
-      targetUserId: row.assigned_to_id || null
+      this.createNotification({
+        title: `New Rating for ${ticketId} (${numRating} ★)`,
+        message: `${user.name} left a ${numRating}-star review: "${cleanComment.slice(0, 40)}"`,
+        ticketId,
+        targetRole: 'admin',
+        targetUserId: row.assigned_to_id || null
+      });
     });
 
     if (this.sse) {
@@ -911,11 +974,15 @@ class TicketService {
       err.statusCode = 403;
       throw err;
     }
-    const res = this.db.prepare('DELETE FROM tickets WHERE ticket_id = ?').run(ticketId);
-    if (res.changes === 0) {
+    const existing = this.db.prepare('SELECT attachment_url FROM tickets WHERE ticket_id = ?').get(ticketId);
+    if (!existing) {
       const err = new Error('Ticket not found.');
       err.statusCode = 404;
       throw err;
+    }
+    this.db.prepare('DELETE FROM tickets WHERE ticket_id = ?').run(ticketId);
+    if (existing.attachment_url && this.upload) {
+      this.upload.deleteByUrl(existing.attachment_url);
     }
     if (this.sse) {
       this.sse.broadcast('tickets:updated', { ticketId, action: 'deleted' });
@@ -1053,58 +1120,65 @@ class TicketService {
   runMaintenanceCycle() {
     const settings = this.getSettings();
     const now = Date.now();
+    const nowIso = new Date(now).toISOString();
     const nowStr = formatDateTime(new Date(now));
     let changed = 0;
 
-    if (settings.autoEscalate) {
-      const activeRows = this.db.prepare(`
-        SELECT * FROM tickets
-        WHERE status IN ('Pending', 'In Progress') AND priority != 'Urgent'
-      `).all();
+    runInTransaction(this.db, () => {
+      // Prune expired sessions and used/expired password reset tokens
+      this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso);
+      this.db.prepare('DELETE FROM password_resets WHERE used = 1 OR expires_at <= ?').run(nowIso);
 
-      for (const row of activeRows) {
-        const sla = this.computeSlaStatus(row, settings);
-        if (sla && sla.isOverdue) {
-          this.db.prepare('UPDATE tickets SET priority = ?, updated_at = ? WHERE ticket_id = ?')
-            .run('Urgent', nowStr, row.ticket_id);
+      if (settings.autoEscalate) {
+        const activeRows = this.db.prepare(`
+          SELECT * FROM tickets
+          WHERE status IN ('Pending', 'In Progress') AND priority != 'Urgent'
+        `).all();
+
+        for (const row of activeRows) {
+          const sla = this.computeSlaStatus(row, settings);
+          if (sla && sla.isOverdue) {
+            this.db.prepare('UPDATE tickets SET priority = ?, updated_at = ? WHERE ticket_id = ?')
+              .run('Urgent', nowStr, row.ticket_id);
+            this.db.prepare(`
+              INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
+              VALUES (?, NULL, 'System Automation', 'admin', '🚨 Auto-Escalated by SLA Engine', ?, 0, ?)
+            `).run(
+              row.ticket_id,
+              `SLA breach detected (${sla.label}). Priority automatically escalated from ${row.priority} to Urgent.`,
+              nowStr
+            );
+            this.createNotification({
+              title: `🚨 Urgent SLA Escalation: ${row.ticket_id}`,
+              message: `Ticket ${row.ticket_id} ("${row.title}") breached SLA and was escalated to Urgent.`,
+              ticketId: row.ticket_id,
+              targetRole: 'admin',
+              targetUserId: row.assigned_to_id || null
+            });
+            changed++;
+          }
+        }
+      }
+
+      const resolvedRows = this.db.prepare("SELECT * FROM tickets WHERE status = 'Resolved'").all();
+      for (const row of resolvedRows) {
+        if (!row.auto_close_at) {
+          const deadline = new Date(now + TWO_DAYS_MS).toISOString();
+          this.db.prepare('UPDATE tickets SET auto_close_at = ? WHERE ticket_id = ?').run(deadline, row.ticket_id);
+          changed++;
+        } else if (now >= new Date(row.auto_close_at).getTime()) {
+          this.db.prepare(`
+            UPDATE tickets SET status = 'Closed', closed_at = ?, auto_closed = 1, updated_at = ?
+            WHERE ticket_id = ?
+          `).run(nowIso, nowStr, row.ticket_id);
           this.db.prepare(`
             INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
-            VALUES (?, NULL, 'System Automation', 'admin', '🚨 Auto-Escalated by SLA Engine', ?, 0, ?)
-          `).run(
-            row.ticket_id,
-            `SLA breach detected (${sla.label}). Priority automatically escalated from ${row.priority} to Urgent.`,
-            nowStr
-          );
-          this.createNotification({
-            title: `🚨 Urgent SLA Escalation: ${row.ticket_id}`,
-            message: `Ticket ${row.ticket_id} ("${row.title}") breached SLA and was escalated to Urgent.`,
-            ticketId: row.ticket_id,
-            targetRole: 'admin',
-            targetUserId: row.assigned_to_id || null
-          });
+            VALUES (?, NULL, 'System Automation', 'admin', 'Auto-Closed', 'Automatically closed after 48-hour resolution window.', 0, ?)
+          `).run(row.ticket_id, nowStr);
           changed++;
         }
       }
-    }
-
-    const resolvedRows = this.db.prepare("SELECT * FROM tickets WHERE status = 'Resolved'").all();
-    for (const row of resolvedRows) {
-      if (!row.auto_close_at) {
-        const deadline = new Date(now + TWO_DAYS_MS).toISOString();
-        this.db.prepare('UPDATE tickets SET auto_close_at = ? WHERE ticket_id = ?').run(deadline, row.ticket_id);
-        changed++;
-      } else if (now >= new Date(row.auto_close_at).getTime()) {
-        this.db.prepare(`
-          UPDATE tickets SET status = 'Closed', closed_at = ?, auto_closed = 1, updated_at = ?
-          WHERE ticket_id = ?
-        `).run(new Date(now).toISOString(), nowStr, row.ticket_id);
-        this.db.prepare(`
-          INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
-          VALUES (?, NULL, 'System Automation', 'admin', 'Auto-Closed', 'Automatically closed after 48-hour resolution window.', 0, ?)
-        `).run(row.ticket_id, nowStr);
-        changed++;
-      }
-    }
+    });
 
     if (changed > 0 && this.sse) {
       this.sse.broadcast('tickets:updated', { action: 'maintenance', changed });
@@ -1118,14 +1192,25 @@ class TicketService {
       err.statusCode = 403;
       throw err;
     }
-    const tickets = this.listTickets(adminUser, { page: 1, limit: 200 }).items;
+    const settings = this.getSettings();
+    const rows = this.db.prepare(`
+      SELECT t.*, m.full_name AS member_name, m.email AS member_email,
+             a.full_name AS assigned_name, a.designation AS assigned_designation,
+             c.category_name
+      FROM tickets t
+      JOIN users m ON m.user_id = t.member_id
+      LEFT JOIN users a ON a.user_id = t.assigned_to_id
+      JOIN categories c ON c.category_id = t.category_id
+      ORDER BY t.created_at_iso DESC
+    `).all();
+
     return {
       systemVersion: '3.0.0',
       exportedAt: new Date().toISOString(),
-      settings: this.getSettings(),
+      settings,
       admins: this.getStaffAdmins(),
       members: this.getMembers(),
-      tickets
+      tickets: rows.map(r => this.hydrateTicket(r, true, settings))
     };
   }
 }

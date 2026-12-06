@@ -2,6 +2,12 @@
 
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  applied_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS roles (
   role_id INTEGER PRIMARY KEY AUTOINCREMENT,
   role_name TEXT NOT NULL UNIQUE CHECK (role_name IN ('Admin', 'Team Lead', 'Member'))
@@ -110,6 +116,7 @@ CREATE TABLE IF NOT EXISTS system_settings (
   sla_hours_medium INTEGER NOT NULL DEFAULT 24,
   sla_hours_low INTEGER NOT NULL DEFAULT 48,
   round_robin_index INTEGER NOT NULL DEFAULT 0,
+  ticket_seq INTEGER NOT NULL DEFAULT 1004,
   updated_by INTEGER REFERENCES users(user_id)
 );
 
@@ -134,7 +141,10 @@ CREATE INDEX IF NOT EXISTS idx_tickets_member ON tickets(member_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets(assigned_to_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
 CREATE INDEX IF NOT EXISTS idx_tickets_priority ON tickets(priority);
+CREATE INDEX IF NOT EXISTS idx_tickets_created_iso ON tickets(created_at_iso DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_ticket ON ticket_comments(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_audit_ticket ON audit_logs(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_target ON notifications(target_role, target_user_id, is_read);
 CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_resets_token ON password_resets(token_hash);

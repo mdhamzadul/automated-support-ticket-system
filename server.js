@@ -58,11 +58,14 @@ function applySecurityHeaders(res, config) {
 
 function createApp(overrides = {}) {
   const config = { ...defaultConfig, ...overrides };
-  const db = initDatabase(config.dbPath);
+  const db = initDatabase(config.dbPath, {
+    seedDemoData: config.seedDemoData,
+    adminSeed: config.adminSeed
+  });
   const sseService = new SSEService();
   const emailService = new EmailService(config.smtp);
   const uploadService = new UploadService(config.uploadDir, config.maxUploadBytes);
-  const ticketService = new TicketService(db, sseService, emailService);
+  const ticketService = new TicketService(db, sseService, emailService, uploadService);
   const slaWorker = new SlaWorker(ticketService, config.slaCheckIntervalMs);
   const handleApi = createApiHandler({
     db,
@@ -74,61 +77,80 @@ function createApp(overrides = {}) {
   });
 
   const server = http.createServer(async (req, res) => {
-    applySecurityHeaders(res, config);
+    try {
+      applySecurityHeaders(res, config);
 
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-
-    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    const pathname = urlObj.pathname;
-
-    if (pathname.startsWith('/api/')) {
-      await handleApi(req, res, urlObj);
-      return;
-    }
-
-    if (pathname.startsWith('/uploads/') && req.method === 'GET') {
-      const user = getAuthenticatedUser(req, db, config);
-      if (!user) {
-        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: 'Authentication required.' }));
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
         return;
       }
-      const filename = pathname.slice('/uploads/'.length);
-      const fileInfo = uploadService.resolveSafeFile(filename);
-      if (!fileInfo) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Not Found');
+
+      let urlObj;
+      try {
+        urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Malformed request URL.' }));
         return;
       }
-      res.writeHead(200, {
-        'Content-Type': fileInfo.mime,
-        'Cache-Control': 'private, max-age=3600'
-      });
-      fs.createReadStream(fileInfo.fullPath).pipe(res);
-      return;
-    }
+      const pathname = urlObj.pathname;
 
-    if (req.method === 'GET' && PUBLIC_FILES.has(pathname)) {
-      const relFile = pathname === '/' ? 'index.html' : pathname.slice(1);
-      const fullPath = path.join(config.rootDir, relFile);
-      if (!fs.existsSync(fullPath)) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Not Found');
+      if (pathname.startsWith('/api/')) {
+        await handleApi(req, res, urlObj);
         return;
       }
-      const ext = path.extname(fullPath);
-      res.writeHead(200, { 'Content-Type': STATIC_MIME[ext] || 'application/octet-stream' });
-      fs.createReadStream(fullPath).pipe(res);
-      return;
-    }
 
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not Found');
+      if (pathname.startsWith('/uploads/') && req.method === 'GET') {
+        const user = getAuthenticatedUser(req, db, config);
+        if (!user) {
+          res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ error: 'Authentication required.' }));
+          return;
+        }
+        const filename = pathname.slice('/uploads/'.length);
+        const fileInfo = uploadService.resolveSafeFile(filename);
+        if (!fileInfo) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not Found');
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': fileInfo.mime,
+          'Cache-Control': 'private, max-age=3600'
+        });
+        fs.createReadStream(fileInfo.fullPath).pipe(res);
+        return;
+      }
+
+      if (req.method === 'GET' && PUBLIC_FILES.has(pathname)) {
+        const relFile = pathname === '/' ? 'index.html' : pathname.slice(1);
+        const fullPath = path.join(config.rootDir, relFile);
+        if (!fs.existsSync(fullPath)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not Found');
+          return;
+        }
+        const ext = path.extname(fullPath);
+        res.writeHead(200, { 'Content-Type': STATIC_MIME[ext] || 'application/octet-stream' });
+        fs.createReadStream(fullPath).pipe(res);
+        return;
+      }
+
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+    } catch (err) {
+      console.error('[HTTP Error]', err);
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Internal server error.' }));
+      }
+    }
   });
+
+  server.requestTimeout = 30000;
+  server.headersTimeout = 15000;
+  server.keepAliveTimeout = 5000;
 
   return {
     server,
@@ -144,6 +166,9 @@ function createApp(overrides = {}) {
       return new Promise((resolve) => {
         server.close(() => {
           try {
+            if (config.dbPath !== ':memory:') {
+              db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+            }
             db.close();
           } catch {
             // ignore

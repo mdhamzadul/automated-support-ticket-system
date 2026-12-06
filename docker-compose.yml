@@ -1,0 +1,22 @@
+services:
+  support-desk:
+    build: .
+    container_name: automated-support-ticket-system
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8080
+      DB_PATH: /app/data/support_desk.db
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - support_desk_data:/app/data
+      - support_desk_uploads:/app/uploads
+
+volumes:
+  support_desk_data:
+  support_desk_uploads:

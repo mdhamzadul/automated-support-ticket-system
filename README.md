@@ -86,7 +86,7 @@ automated-support-ticket-system/
 ├── dashboard.css               # Dashboard styles (Light & Dark mode)
 ├── uploads/                    # Uploaded ticket screenshots (git-ignored)
 ├── test_enterprise_features.js # Unit tests for client/data helpers (30 tests)
-├── test_backend_api.js         # Full-stack API, DB, RBAC & worker tests (39 tests)
+├── test_backend_api.js         # Full-stack API, DB, RBAC & worker tests (52 tests)
 ├── SRS_AND_ERD.md              # Software Requirement Specification & 3NF ERD
 ├── SRS_AND_ERD.docx / .pdf     # SRS & ERD documents
 ├── Startup_Idea_Proposal.docx / .pdf
@@ -118,14 +118,26 @@ automated-support-ticket-system/
 
 ---
 
-## ⚙️ Production Configuration
+## ⚙️ Production Deployment
 
-Before deploying to production, configure `.env`:
+### 1. Environment Variables (`.env`)
+Copy `.env.example` to `.env` and set production values:
 - `NODE_ENV=production`
-- `SESSION_SECRET=<long-random-hex-string>` (e.g. `openssl rand -hex 32`)
-- `COOKIE_SECURE=true` (when served behind HTTPS / reverse proxy)
-- `ENABLE_DEMO_LOGIN=false` (disables the 1-click demo profile switcher on the login screen)
-- Change seeded admin/member passwords after initial setup.
+- `HOST=0.0.0.0` (or behind reverse proxy)
+- `SESSION_SECRET=<long-random-hex-string>` (`openssl rand -hex 32`)
+- `COOKIE_SECURE=true` (when served over HTTPS)
+- `ENABLE_DEMO_LOGIN=false` (hides 1-click demo switcher on login screen)
+- `SEED_DEMO_DATA=false` (prevents seeding default demo users/tickets)
+- `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (bootstraps initial Super Admin on empty DB)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (enables real outbound SMTP email notifications)
+
+### 2. Run with Docker
+```bash
+cp .env.example .env
+# Edit .env with production secrets & bootstrap admin credentials
+docker compose up -d --build
+```
+Persistent SQLite WAL database (`data/support_desk.db`) and uploaded attachments (`uploads/`) are mounted via named Docker volumes, with built-in healthchecks on `GET /api/health`.
 
 ---
 
@@ -139,6 +151,8 @@ Before deploying to production, configure `.env`:
 | `POST /api/auth/logout` | Authenticated | Revoke session & clear cookie |
 | `GET /api/auth/me` | Authenticated | Get active user profile |
 | `POST /api/auth/forgot-password` / `reset-password` | Public | Token-based password reset |
+| `POST /api/auth/change-password` | Authenticated | Change current user's password |
+| `PATCH /api/users/:id/status` | Admin | Activate or deactivate user account & revoke sessions |
 | `GET /api/tickets` / `POST /api/tickets` | Authenticated | List (paginated, RBAC-scoped) / create tickets |
 | `GET` / `PATCH` / `DELETE /api/tickets/:id` | Scoped / Staff | View, update status/assignee (Staff), delete (Admin) |
 | `POST /api/tickets/:id/comments` | Scoped | Add public reply or staff-only private note |
@@ -174,5 +188,5 @@ npm test
 Or run individually:
 ```bash
 npm run test:unit   # Runs test_enterprise_features.js (30 tests)
-npm run test:api    # Runs test_backend_api.js (39 tests)
+npm run test:api    # Runs test_backend_api.js (52 tests)
 ```

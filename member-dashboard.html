@@ -35,6 +35,7 @@
         </div>
       </div>
 
+      <button type="button" class="shortcuts-toggle-btn" id="openChangePassBtn" title="Change Password">🔑</button>
       <button type="button" class="shortcuts-toggle-btn" id="shortcutsToggleBtn" title="Keyboard Shortcuts (?)">⌨️</button>
       <button type="button" class="sound-toggle-btn" id="soundToggleBtn" title="Toggle Sound Alerts">🔊</button>
       <button type="button" class="theme-toggle-btn" id="themeToggleBtn" title="Switch Theme">🌙</button>
@@ -313,6 +314,32 @@
         <div class="modal-footer">
           <button type="button" class="btn-secondary" id="cancelReactivateModalBtn">Cancel</button>
           <button type="submit" class="btn-primary" style="background:#ea580c;">Reactivate Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Change Password Modal -->
+  <div class="modal-overlay" id="changePasswordModal">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3>🔑 Change Password</h3>
+        <button class="modal-close" id="closeChangePassModalBtn">&times;</button>
+      </div>
+      <form id="changePasswordForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="currentPasswordInput">Current Password *</label>
+            <input type="password" id="currentPasswordInput" required>
+          </div>
+          <div class="form-group">
+            <label for="newPasswordInput">New Password (8–128 chars) *</label>
+            <input type="password" id="newPasswordInput" minlength="8" maxlength="128" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="cancelChangePassBtn">Cancel</button>
+          <button type="submit" class="btn-primary">Update Password</button>
         </div>
       </form>
     </div>

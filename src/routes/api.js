@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const { URL } = require('node:url');
 const {
   verifyPassword,
   hashPassword,
@@ -7,6 +9,7 @@ const {
   hashToken,
   escapeCsvCell
 } = require('../utils/security');
+const { runInTransaction } = require('../db/database');
 const {
   createSession,
   getAuthenticatedUser,
@@ -62,12 +65,27 @@ function readJsonBody(req, maxBytes = 256 * 1024) {
   });
 }
 
-function getClientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim();
+function getClientIp(req, config) {
+  if (config && config.trustProxy) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) {
+      return fwd.split(',')[0].trim();
+    }
   }
   return req.socket?.remoteAddress || '127.0.0.1';
+}
+
+function isOriginAllowed(req, config) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  if (config.corsOrigin && origin === config.corsOrigin) return true;
+  try {
+    const originUrl = new URL(origin);
+    const hostHeader = (req.headers.host || '').toLowerCase();
+    return originUrl.host.toLowerCase() === hostHeader;
+  } catch {
+    return false;
+  }
 }
 
 function createApiHandler({ db, config, ticketService, uploadService, sseService, emailService }) {
@@ -78,12 +96,19 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
     const method = req.method.toUpperCase();
 
     try {
-      // 1. Health check
+      // CSRF protection for browser state-changing requests
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !isOriginAllowed(req, config)) {
+        return sendJson(res, 403, { error: 'Forbidden: Cross-origin request rejected.' });
+      }
+
+      // 1. Health check (verifies DB + upload storage)
       if (method === 'GET' && pathname === '/api/health') {
         db.prepare('SELECT 1 AS ok').get();
+        fs.accessSync(config.uploadDir, fs.constants.R_OK | fs.constants.W_OK);
         return sendJson(res, 200, {
           status: 'ok',
           version: '3.0.0',
+          env: config.nodeEnv,
           uptimeSeconds: Math.floor(process.uptime())
         });
       }
@@ -114,15 +139,15 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
 
       // 3. Authentication routes
       if (method === 'POST' && pathname === '/api/auth/login') {
-        if (!authLimiter.check(getClientIp(req))) {
+        if (!authLimiter.check(getClientIp(req, config))) {
           return sendJson(res, 429, { error: 'Too many login attempts. Please wait a minute and try again.' });
         }
         const body = await readJsonBody(req);
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
 
-        if (!email || !password) {
-          return sendJson(res, 400, { error: 'Email and password are required.' });
+        if (!email || !password || password.length > 128) {
+          return sendJson(res, 400, { error: 'Valid email and password are required.' });
         }
 
         const userRow = db.prepare(`
@@ -157,7 +182,7 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
       }
 
       if (method === 'POST' && pathname === '/api/auth/register') {
-        if (!authLimiter.check(getClientIp(req))) {
+        if (!authLimiter.check(getClientIp(req, config))) {
           return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' });
         }
         const settings = ticketService.getSettings();
@@ -166,8 +191,8 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
         }
         const body = await readJsonBody(req);
         const password = String(body.password || '');
-        if (password.length < 8) {
-          return sendJson(res, 400, { error: 'Password must be at least 8 characters long.' });
+        if (password.length < 8 || password.length > 128) {
+          return sendJson(res, 400, { error: 'Password must be between 8 and 128 characters long.' });
         }
 
         const created = ticketService.createMember({
@@ -198,7 +223,7 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
       }
 
       if (method === 'POST' && pathname === '/api/auth/forgot-password') {
-        if (!authLimiter.check(getClientIp(req))) {
+        if (!authLimiter.check(getClientIp(req, config))) {
           return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' });
         }
         const body = await readJsonBody(req);
@@ -232,14 +257,14 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
       }
 
       if (method === 'POST' && pathname === '/api/auth/reset-password') {
-        if (!authLimiter.check(getClientIp(req))) {
+        if (!authLimiter.check(getClientIp(req, config))) {
           return sendJson(res, 429, { error: 'Too many requests.' });
         }
         const body = await readJsonBody(req);
         const token = String(body.token || '').trim();
         const newPassword = String(body.newPassword || '');
-        if (!token || newPassword.length < 8) {
-          return sendJson(res, 400, { error: 'Valid reset token and password (min 8 chars) are required.' });
+        if (!token || newPassword.length < 8 || newPassword.length > 128) {
+          return sendJson(res, 400, { error: 'Valid reset token and password (8-128 chars) are required.' });
         }
 
         const tokenHash = hashToken(token, config.sessionSecret);
@@ -253,9 +278,11 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
         }
 
         const newHash = hashPassword(newPassword);
-        db.prepare('UPDATE users SET password_hash = ? WHERE user_id = ?').run(newHash, resetRow.user_id);
-        db.prepare('UPDATE password_resets SET used = 1 WHERE reset_id = ?').run(resetRow.reset_id);
-        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(resetRow.user_id);
+        runInTransaction(db, () => {
+          db.prepare('UPDATE users SET password_hash = ? WHERE user_id = ?').run(newHash, resetRow.user_id);
+          db.prepare('UPDATE password_resets SET used = 1 WHERE reset_id = ?').run(resetRow.reset_id);
+          db.prepare('DELETE FROM sessions WHERE user_id = ?').run(resetRow.user_id);
+        });
         return sendJson(res, 200, { ok: true, message: 'Password updated successfully. Please sign in.' });
       }
 
@@ -267,6 +294,26 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
 
       if (method === 'GET' && pathname === '/api/auth/me') {
         return sendJson(res, 200, { user });
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/change-password') {
+        const body = await readJsonBody(req);
+        const currentPassword = String(body.currentPassword || '');
+        const newPassword = String(body.newPassword || '');
+        if (!currentPassword || newPassword.length < 8 || newPassword.length > 128) {
+          return sendJson(res, 400, { error: 'Current password and a new password (8-128 chars) are required.' });
+        }
+        const userRow = db.prepare('SELECT password_hash FROM users WHERE user_id = ?').get(user.userId);
+        if (!userRow || !verifyPassword(currentPassword, userRow.password_hash)) {
+          return sendJson(res, 401, { error: 'Current password is incorrect.' });
+        }
+        const newHash = hashPassword(newPassword);
+        runInTransaction(db, () => {
+          db.prepare('UPDATE users SET password_hash = ? WHERE user_id = ?').run(newHash, user.userId);
+          db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.userId);
+        });
+        const { cookieHeader } = createSession(db, user.userId, config);
+        return sendJson(res, 200, { ok: true, message: 'Password updated successfully.' }, { 'Set-Cookie': cookieHeader });
       }
 
       // SSE real-time events stream
@@ -410,6 +457,13 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
           password: body.password || 'password123'
         });
         return sendJson(res, 201, { member: created });
+      }
+
+      const userStatusMatch = /^\/api\/users\/(\d+)\/status$/.exec(pathname);
+      if (userStatusMatch && method === 'PATCH') {
+        const body = await readJsonBody(req);
+        const updated = ticketService.setUserStatus(user, userStatusMatch[1], body.status);
+        return sendJson(res, 200, { user: updated });
       }
 
       // Settings

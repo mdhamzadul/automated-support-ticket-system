@@ -878,6 +878,37 @@ document.addEventListener('DOMContentLoaded', async () => {
     }).catch(() => showToast(`Copied ${ticketId}`));
   };
 
+  const changePasswordModal = document.getElementById('changePasswordModal');
+  const openChangePassBtn = document.getElementById('openChangePassBtn');
+  const closeChangePassModalBtn = document.getElementById('closeChangePassModalBtn');
+  const cancelChangePassBtn = document.getElementById('cancelChangePassBtn');
+  const changePasswordForm = document.getElementById('changePasswordForm');
+
+  function closeChangePassModal() {
+    if (changePasswordModal) changePasswordModal.classList.remove('active');
+    if (changePasswordForm) changePasswordForm.reset();
+  }
+  if (openChangePassBtn && changePasswordModal) {
+    openChangePassBtn.addEventListener('click', () => changePasswordModal.classList.add('active'));
+  }
+  if (closeChangePassModalBtn) closeChangePassModalBtn.addEventListener('click', closeChangePassModal);
+  if (cancelChangePassBtn) cancelChangePassBtn.addEventListener('click', closeChangePassModal);
+  if (changePasswordForm) {
+    changePasswordForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await ApiClient.changePassword(
+          document.getElementById('currentPasswordInput').value,
+          document.getElementById('newPasswordInput').value
+        );
+        closeChangePassModal();
+        showToast('Password updated successfully!');
+      } catch (err) {
+        showToast(err.message || 'Could not update password.');
+      }
+    });
+  }
+
   const shortcutsModal = document.getElementById('shortcutsModal');
   const shortcutsToggleBtn = document.getElementById('shortcutsToggleBtn');
   const closeShortcutsModalBtn = document.getElementById('closeShortcutsModalBtn');
@@ -903,6 +934,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       closeFeedbackModal();
       closeReactivateModal();
       closeShortcutsModal();
+      closeChangePassModal();
       if (memberNotifDropdown) memberNotifDropdown.classList.remove('show');
       return;
     }

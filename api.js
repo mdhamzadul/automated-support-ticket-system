@@ -2,7 +2,7 @@
 
 (function (global) {
   async function request(path, options = {}) {
-    const headers = { ...(options.headers || {}) };
+    const headers = { 'X-Requested-With': 'XMLHttpRequest', ...(options.headers || {}) };
     if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
@@ -36,6 +36,7 @@
     logout: () => request('/api/auth/logout', { method: 'POST' }),
     forgotPassword: (email) => request('/api/auth/forgot-password', { method: 'POST', body: { email } }),
     resetPassword: (token, newPassword) => request('/api/auth/reset-password', { method: 'POST', body: { token, newPassword } }),
+    changePassword: (currentPassword, newPassword) => request('/api/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
 
     getStats: () => request('/api/stats'),
     getTickets: (params = {}) => {
@@ -57,6 +58,7 @@
 
     getUsers: () => request('/api/users'),
     createMember: (payload) => request('/api/users', { method: 'POST', body: payload }),
+    setUserStatus: (userId, status) => request(`/api/users/${encodeURIComponent(userId)}/status`, { method: 'PATCH', body: { status } }),
 
     getSettings: () => request('/api/settings'),
     updateSettings: (payload) => request('/api/settings', { method: 'PUT', body: payload }),

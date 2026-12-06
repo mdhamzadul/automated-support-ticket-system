@@ -797,6 +797,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     membersTableBody.innerHTML = filtered.map(m => {
       const roleClass = m.role === 'Team Lead' ? 'admin' : 'member';
+      const isActive = (m.status || 'Active') === 'Active';
+      const nextStatus = isActive ? 'Inactive' : 'Active';
       return `
         <tr>
           <td><strong style="color:var(--primary);">${escapeHtml(m.id || 'MEM')}</strong></td>
@@ -807,10 +809,29 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td>${escapeHtml(m.email)}</td>
           <td><span class="brand-badge ${roleClass}">${escapeHtml(m.role || 'Standard Member')}</span></td>
           <td><strong>${m.ticketCount || 0}</strong> ticket${m.ticketCount === 1 ? '' : 's'}</td>
-          <td><span class="badge badge-resolved">${escapeHtml(m.status || 'Active')}</span></td>
+          <td>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="badge ${isActive ? 'badge-resolved' : 'badge-closed'}">${escapeHtml(m.status || 'Active')}</span>
+              <button type="button" class="action-btn toggle-member-status-btn" data-user-id="${escapeHtml(m.userId)}" data-next-status="${nextStatus}" style="padding:3px 8px; font-size:11px;">
+                ${isActive ? 'Deactivate' : 'Activate'}
+              </button>
+            </div>
+          </td>
         </tr>
       `;
     }).join('');
+
+    membersTableBody.querySelectorAll('.toggle-member-status-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          const res = await ApiClient.setUserStatus(btn.dataset.userId, btn.dataset.nextStatus);
+          await loadUsers();
+          showToast(`${res.user.name} marked ${res.user.status}.`);
+        } catch (err) {
+          showToast(err.message || 'Could not update user status.');
+        }
+      });
+    });
   }
 
   function renderModalComments(ticket) {
@@ -1119,6 +1140,37 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  const changePasswordModal = document.getElementById('changePasswordModal');
+  const openChangePassBtn = document.getElementById('openChangePassBtn');
+  const closeChangePassModalBtn = document.getElementById('closeChangePassModalBtn');
+  const cancelChangePassBtn = document.getElementById('cancelChangePassBtn');
+  const changePasswordForm = document.getElementById('changePasswordForm');
+
+  function closeChangePassModal() {
+    if (changePasswordModal) changePasswordModal.classList.remove('active');
+    if (changePasswordForm) changePasswordForm.reset();
+  }
+  if (openChangePassBtn && changePasswordModal) {
+    openChangePassBtn.addEventListener('click', () => changePasswordModal.classList.add('active'));
+  }
+  if (closeChangePassModalBtn) closeChangePassModalBtn.addEventListener('click', closeChangePassModal);
+  if (cancelChangePassBtn) cancelChangePassBtn.addEventListener('click', closeChangePassModal);
+  if (changePasswordForm) {
+    changePasswordForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await ApiClient.changePassword(
+          document.getElementById('currentPasswordInput').value,
+          document.getElementById('newPasswordInput').value
+        );
+        closeChangePassModal();
+        showToast('Password updated successfully!');
+      } catch (err) {
+        showToast(err.message || 'Could not update password.');
+      }
+    });
+  }
+
   const shortcutsModal = document.getElementById('shortcutsModal');
   const shortcutsToggleBtn = document.getElementById('shortcutsToggleBtn');
   const closeShortcutsModalBtn = document.getElementById('closeShortcutsModalBtn');
@@ -1142,6 +1194,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (e.key === 'Escape') {
       closeModal();
       closeShortcutsModal();
+      closeChangePassModal();
       if (addMemberModal) addMemberModal.classList.remove('active');
       if (adminNotifDropdown) adminNotifDropdown.classList.remove('show');
       return;

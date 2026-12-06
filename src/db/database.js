@@ -15,6 +15,22 @@ function ensureDirForFile(filePath) {
   }
 }
 
+function runInTransaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const result = fn();
+    db.exec('COMMIT;');
+    return result;
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK;');
+    } catch {
+      // ignore rollback failure if already rolled back
+    }
+    throw err;
+  }
+}
+
 function getOrCreateRole(db, roleName) {
   db.prepare('INSERT OR IGNORE INTO roles (role_name) VALUES (?)').run(roleName);
   return db.prepare('SELECT role_id FROM roles WHERE role_name = ?').get(roleName).role_id;
@@ -26,7 +42,89 @@ function getOrCreateDepartment(db, deptName) {
   return db.prepare('SELECT dept_id FROM departments WHERE dept_name = ?').get(clean).dept_id;
 }
 
-function seedDatabase(db) {
+function applyMigrations(db) {
+  const applied = new Set(
+    db.prepare('SELECT version FROM schema_migrations').all().map(r => Number(r.version))
+  );
+
+  const migrations = [
+    {
+      version: 1,
+      name: 'add_ticket_seq_to_system_settings',
+      up: () => {
+        const cols = db.prepare('PRAGMA table_info(system_settings)').all().map(c => c.name);
+        if (!cols.includes('ticket_seq')) {
+          db.exec('ALTER TABLE system_settings ADD COLUMN ticket_seq INTEGER NOT NULL DEFAULT 1004;');
+        }
+      }
+    }
+  ];
+
+  for (const m of migrations) {
+    if (applied.has(m.version)) continue;
+    runInTransaction(db, () => {
+      m.up();
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)')
+        .run(m.version, m.name, new Date().toISOString());
+    });
+  }
+}
+
+function ensureBaselineCatalog(db) {
+  getOrCreateRole(db, 'Admin');
+  getOrCreateRole(db, 'Team Lead');
+  getOrCreateRole(db, 'Member');
+
+  for (const dept of ['IT Operations', 'General', 'Engineering', 'Support']) {
+    getOrCreateDepartment(db, dept);
+  }
+
+  for (const cat of ['Software', 'Hardware', 'Network', 'Account & Access', 'Billing', 'General']) {
+    db.prepare('INSERT OR IGNORE INTO categories (category_name) VALUES (?)').run(cat);
+  }
+
+  const hasSettings = db.prepare('SELECT 1 FROM system_settings WHERE setting_id = 1').get();
+  if (!hasSettings) {
+    db.prepare(`
+      INSERT INTO system_settings (
+        setting_id, system_name, support_email, auto_assign, routing_strategy,
+        email_notifications, sound_enabled, auto_escalate, allow_member_registration,
+        sla_hours_high, sla_hours_medium, sla_hours_low, round_robin_index, ticket_seq, updated_by
+      ) VALUES (1, 'Support Desk', 'support@company.com', 1, 'least-workload', 1, 1, 1, 0, 4, 24, 48, 0, 1000, NULL)
+    `).run();
+  }
+}
+
+function seedProductionAdmin(db, adminSeed) {
+  const existingUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
+  if (existingUsers > 0) return;
+
+  if (!adminSeed || !adminSeed.email || !adminSeed.password) {
+    console.warn('[DB Init] Production database has 0 users. Set ADMIN_EMAIL and ADMIN_PASSWORD in .env to bootstrap an initial Super Admin.');
+    return;
+  }
+
+  const adminRoleId = getOrCreateRole(db, 'Admin');
+  const deptId = getOrCreateDepartment(db, 'IT Operations');
+  const initials = adminSeed.name.split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase() || 'AD';
+
+  db.prepare(`
+    INSERT INTO users (
+      code, full_name, email, password_hash, role_id, dept_id,
+      designation, specialty, avatar, color, bg, status, joined_at
+    ) VALUES ('ADM-01', ?, ?, ?, ?, ?, 'Super Admin', 'System Architecture & Escalations', ?, '#991b1b', '#fee2e2', 'Active', ?)
+  `).run(
+    adminSeed.name,
+    adminSeed.email,
+    hashPassword(adminSeed.password),
+    adminRoleId,
+    deptId,
+    initials,
+    new Date().toISOString().slice(0, 10)
+  );
+}
+
+function seedDemoDatabase(db) {
   const existingUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
   if (existingUsers > 0) return;
 
@@ -133,19 +231,20 @@ function seedDatabase(db) {
     { name: 'Billing', techId: adminIds['ADM-02'] },
     { name: 'General', techId: adminIds['ADM-01'] }
   ];
-  const insertCat = db.prepare('INSERT INTO categories (category_name, default_tech_id) VALUES (?, ?)');
+  const upsertCat = db.prepare(`
+    INSERT INTO categories (category_name, default_tech_id) VALUES (?, ?)
+    ON CONFLICT(category_name) DO UPDATE SET default_tech_id = excluded.default_tech_id
+  `);
   const catIds = {};
   for (const c of categorySeeds) {
-    const res = insertCat.run(c.name, c.techId);
-    catIds[c.name] = Number(res.lastInsertRowid);
+    upsertCat.run(c.name, c.techId);
+    catIds[c.name] = db.prepare('SELECT category_id FROM categories WHERE category_name = ?').get(c.name).category_id;
   }
 
   db.prepare(`
-    INSERT INTO system_settings (
-      setting_id, system_name, support_email, auto_assign, routing_strategy,
-      email_notifications, sound_enabled, auto_escalate, allow_member_registration,
-      sla_hours_high, sla_hours_medium, sla_hours_low, round_robin_index, updated_by
-    ) VALUES (1, 'Support Desk', 'support@company.com', 1, 'least-workload', 1, 1, 1, 1, 4, 24, 48, 0, ?)
+    UPDATE system_settings
+    SET allow_member_registration = 1, ticket_seq = 1004, updated_by = ?
+    WHERE setting_id = 1
   `).run(adminIds['ADM-01']);
 
   const now = Date.now();
@@ -284,22 +383,36 @@ function seedDatabase(db) {
   insertNotif.run('NOTIF-104', 'New Support Ticket Created', 'Sarah Jenkins submitted TCK-1002 ("Request access to Financial Reporting Tool").', 'TCK-1002', 'admin', null, pendingCreatedStr);
 }
 
-function initDatabase(dbPath) {
+function initDatabase(dbPath, options = {}) {
   ensureDirForFile(dbPath);
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000;');
   if (dbPath !== ':memory:') {
     db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA synchronous = NORMAL;');
+    db.exec('PRAGMA temp_store = MEMORY;');
   }
+
   const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
   db.exec(schemaSql);
-  seedDatabase(db);
+  applyMigrations(db);
+
+  runInTransaction(db, () => {
+    ensureBaselineCatalog(db);
+    if (options.seedDemoData !== false) {
+      seedDemoDatabase(db);
+    } else {
+      seedProductionAdmin(db, options.adminSeed);
+    }
+  });
+
   return db;
 }
 
 module.exports = {
   initDatabase,
-  seedDatabase,
+  runInTransaction,
   getOrCreateRole,
   getOrCreateDepartment
 };
