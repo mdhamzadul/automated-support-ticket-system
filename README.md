@@ -86,7 +86,7 @@ automated-support-ticket-system/
 ├── dashboard.css               # Dashboard styles (Light & Dark mode)
 ├── uploads/                    # Uploaded ticket screenshots (git-ignored)
 ├── test_enterprise_features.js # Unit tests for client/data helpers (30 tests)
-├── test_backend_api.js         # Full-stack API, DB, RBAC & worker tests (32 tests)
+├── test_backend_api.js         # Full-stack API, DB, RBAC & worker tests (39 tests)
 ├── SRS_AND_ERD.md              # Software Requirement Specification & 3NF ERD
 ├── SRS_AND_ERD.docx / .pdf     # SRS & ERD documents
 ├── Startup_Idea_Proposal.docx / .pdf
@@ -174,5 +174,5 @@ npm test
 Or run individually:
 ```bash
 npm run test:unit   # Runs test_enterprise_features.js (30 tests)
-npm run test:api    # Runs test_backend_api.js (32 tests)
+npm run test:api    # Runs test_backend_api.js (39 tests)
 ```

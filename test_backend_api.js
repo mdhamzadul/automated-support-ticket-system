@@ -134,8 +134,13 @@ async function run() {
     });
     assert(goodUpload.status === 201 && goodUpload.data.url.startsWith('/uploads/'), `Valid PNG uploaded to ${goodUpload.data.url}`);
 
-    const imgFetch = await fetch(`${baseUrl}${goodUpload.data.url}`);
-    assert(imgFetch.status === 200 && imgFetch.headers.get('content-type') === 'image/png', 'Uploaded PNG served with image/png');
+    const imgUnauth = await fetch(`${baseUrl}${goodUpload.data.url}`);
+    assert(imgUnauth.status === 401, 'Unauthenticated GET /uploads/* rejected with 401');
+
+    const imgFetch = await fetch(`${baseUrl}${goodUpload.data.url}`, {
+      headers: { Cookie: alexCookie }
+    });
+    assert(imgFetch.status === 200 && imgFetch.headers.get('content-type') === 'image/png', 'Authenticated GET /uploads/* served with image/png');
 
     const createdRes = await httpReq(baseUrl, '/api/tickets', {
       method: 'POST',
@@ -203,6 +208,52 @@ async function run() {
 
     const statsRes = await httpReq(baseUrl, '/api/stats', { cookie: adminCookie });
     assert(statsRes.status === 200 && statsRes.data.total >= 5, 'Admin stats returns aggregated counts');
+
+    const backupRes = await httpReq(baseUrl, '/api/backup', { cookie: adminCookie });
+    assert(backupRes.status === 200 && Array.isArray(backupRes.data.tickets) && backupRes.data.tickets.length >= 5, 'Admin backup returns full JSON snapshot');
+
+    // Routing Strategies: Round-Robin & Specialization
+    await httpReq(baseUrl, '/api/settings', {
+      method: 'PUT',
+      cookie: adminCookie,
+      body: { autoAssign: true, routingStrategy: 'round-robin' }
+    });
+    const rr1 = await httpReq(baseUrl, '/api/tickets', {
+      method: 'POST',
+      cookie: alexCookie,
+      body: { title: 'RR Test One', category: 'Software', priority: 'Low', description: 'Testing round robin rotation 1' }
+    });
+    const rr2 = await httpReq(baseUrl, '/api/tickets', {
+      method: 'POST',
+      cookie: alexCookie,
+      body: { title: 'RR Test Two', category: 'Software', priority: 'Low', description: 'Testing round robin rotation 2' }
+    });
+    assert(rr1.data.ticket.assignedToId !== rr2.data.ticket.assignedToId, 'Round-robin rotates assignment across engineers');
+
+    await httpReq(baseUrl, '/api/settings', {
+      method: 'PUT',
+      cookie: adminCookie,
+      body: { autoAssign: true, routingStrategy: 'specialization' }
+    });
+    const specNet = await httpReq(baseUrl, '/api/tickets', {
+      method: 'POST',
+      cookie: alexCookie,
+      body: { title: 'Specialization Network Test', category: 'Network', priority: 'High', description: 'Testing network specialist routing' }
+    });
+    assert(specNet.data.ticket.assignedTo.includes('Rafiq Ahmed'), `Specialization routed Network to Rafiq Ahmed (${specNet.data.ticket.assignedTo})`);
+
+    // Static pages & Security Headers + KB / Smart Suggestions
+    const homePage = await fetch(`${baseUrl}/`);
+    assert(
+      homePage.status === 200 &&
+      homePage.headers.get('x-content-type-options') === 'nosniff' &&
+      homePage.headers.get('x-frame-options') === 'DENY',
+      'Static pages served with nosniff and X-Frame-Options: DENY headers'
+    );
+    const kbRes = await httpReq(baseUrl, '/api/kb?q=vpn', { cookie: alexCookie });
+    assert(kbRes.status === 200 && kbRes.data.items.length >= 1, 'KB search endpoint returns matching articles');
+    const sugRes = await httpReq(baseUrl, '/api/smart-suggestions?q=vpn', { cookie: alexCookie });
+    assert(sugRes.status === 200 && sugRes.data.items.length >= 1, 'Smart suggestions endpoint returns matching tips');
 
     // 5. Server-Side SLA Escalation & 48h Auto-Close Worker
     console.log('\n[Suite 5: Background SLA & 48h Auto-Close Worker]');

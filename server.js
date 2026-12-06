@@ -13,6 +13,7 @@ const SSEService = require('./src/services/sseService');
 const EmailService = require('./src/services/emailService');
 const SlaWorker = require('./src/jobs/slaWorker');
 const { createApiHandler } = require('./src/routes/api');
+const { getAuthenticatedUser } = require('./src/middleware/auth');
 
 const STATIC_MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -90,6 +91,12 @@ function createApp(overrides = {}) {
     }
 
     if (pathname.startsWith('/uploads/') && req.method === 'GET') {
+      const user = getAuthenticatedUser(req, db, config);
+      if (!user) {
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Authentication required.' }));
+        return;
+      }
       const filename = pathname.slice('/uploads/'.length);
       const fileInfo = uploadService.resolveSafeFile(filename);
       if (!fileInfo) {
@@ -99,7 +106,7 @@ function createApp(overrides = {}) {
       }
       res.writeHead(200, {
         'Content-Type': fileInfo.mime,
-        'Cache-Control': 'public, max-age=86400'
+        'Cache-Control': 'private, max-age=3600'
       });
       fs.createReadStream(fileInfo.fullPath).pipe(res);
       return;

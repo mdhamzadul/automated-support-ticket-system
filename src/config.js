@@ -38,6 +38,9 @@ function parseIntSafe(value, fallback) {
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const defaultSecret = crypto.randomBytes(32).toString('hex');
+if (nodeEnv === 'production' && !process.env.SESSION_SECRET) {
+  console.warn('[Config Warning] SESSION_SECRET is not set in production; sessions will invalidate on server restart.');
+}
 
 const config = {
   rootDir: ROOT_DIR,

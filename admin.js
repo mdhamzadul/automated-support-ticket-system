@@ -135,7 +135,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let filterAssignedToMe = false;
   let cachedAdmins = [];
   let cachedMembers = [];
-  let cachedTickets = [];
+  let cachedStats = null;
 
   DataStore.applyTheme();
   DataStore.applySoundButtonState('soundToggleBtn');
@@ -504,8 +504,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       loadUsers()
     ]);
     if (stats) {
+      cachedStats = stats;
       renderStats(stats);
       renderCharts(stats);
+      renderAdmins();
     }
   }
 
@@ -609,8 +611,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         page: currentPage,
         limit: PAGE_LIMIT
       });
-      cachedTickets = data.items || [];
-      renderTickets(cachedTickets, data.pagination);
+      renderTickets(data.items || [], data.pagination);
     } catch (err) {
       if (err.status === 401) window.location.href = 'index.html';
     }
@@ -744,11 +745,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderAdmins() {
     if (!adminsTableBody) return;
     const statsWork = {};
-    cachedTickets.forEach(t => {
-      if ((t.status === 'Pending' || t.status === 'In Progress') && t.assignedToId) {
-        statsWork[t.assignedToId] = (statsWork[t.assignedToId] || 0) + 1;
-      }
-    });
+    if (cachedStats && Array.isArray(cachedStats.techWorkload)) {
+      cachedStats.techWorkload.forEach(w => {
+        statsWork[w.userId] = w.active || 0;
+      });
+    }
 
     adminsTableBody.innerHTML = cachedAdmins.map(a => {
       const load = statsWork[a.userId] || 0;

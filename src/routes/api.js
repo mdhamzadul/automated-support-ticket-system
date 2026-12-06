@@ -305,10 +305,10 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
         return sendJson(res, 200, ticketService.getStats(user));
       }
 
-      // CSV export (staff only)
+      // CSV export (Admin only per SRS RBAC)
       if (method === 'GET' && pathname === '/api/tickets/export/csv') {
-        if (!ticketService.isStaff(user)) {
-          return sendJson(res, 403, { error: 'Forbidden' });
+        if (user.roleName !== 'Admin') {
+          return sendJson(res, 403, { error: 'Forbidden: Only administrators can export CSV reports.' });
         }
         const result = ticketService.listTickets(user, {
           status: urlObj.searchParams.get('status') || 'ALL',
