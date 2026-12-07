@@ -84,6 +84,8 @@ automated-support-ticket-system/
 ├── script.js / admin.js / member.js / data.js
 ├── style.css / dashboard.css
 ├── uploads/                    # Uploaded ticket photos (git-ignored)
+├── android-app/                # Ultra-lightweight native Android WebView app (~100-200 KB APK)
+├── .github/workflows/          # Automated Android APK build workflow
 ├── test_enterprise_features.js # Unit tests for client/data helpers (30 tests)
 ├── test_backend_api.js         # Full-stack API, DB, RBAC & field tests (56 tests)
 ├── SRS_AND_ERD.md / .docx / .pdf
@@ -112,6 +114,21 @@ automated-support-ticket-system/
    npm start
    ```
 4. Open `http://127.0.0.1:8080` in your browser (or install to your phone home screen via browser **"Add to Home Screen / Install App"**).
+
+---
+
+## 📱 Lightweight Android App (`android-app/`)
+
+A minimal native Android app (`com.supportdesk.app`) with **zero external Android dependencies** (no AppCompat/Compose/Capacitor bloat) so the compiled release APK stays ultra-small (~100–200 KB) while supporting every feature of both portals:
+
+- **Unified Role-Based Access:** One app for both Members (opens Member Workspace) and Admins (opens Admin Operations Dashboard).
+- **Native Camera & Gallery Upload:** Supports direct Android camera capture (`MediaStore`) for attaching issue photos.
+- **1-Tap Phone Dialer (`tel:`):** Tapping any requester's contact number opens the Android dialer.
+- **Configurable Server URL (`⚙` button):** Tap the floating gear icon (or the offline screen button) to point the app to your LAN IP (`http://192.168.x.x:8080`), emulator (`http://10.0.2.2:8080`), or live HTTPS domain.
+
+### Building / Downloading the APK
+- **GitHub Actions (Automatic):** Every push to `android-app/` triggers `.github/workflows/android-apk.yml` and publishes `SupportDesk-Android-APK` (`app-debug.apk` & `app-release-unsigned.apk`) under the repository's **Actions** tab.
+- **Android Studio / Local Gradle:** Open `android-app/` in Android Studio or run `gradle assembleDebug` inside `android-app/` (requires JDK 17 & Android SDK 35).
 
 ---
 

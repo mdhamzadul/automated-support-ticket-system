@@ -17,3 +17,9 @@ uploads/*
 
 # Local Implementation Plan (Do NOT push to git)
 IMPLEMENTATION_PLAN.md
+
+# Android build artifacts
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
