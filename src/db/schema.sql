@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   avatar TEXT NOT NULL DEFAULT 'US',
   color TEXT NOT NULL DEFAULT '#1e40af',
   bg TEXT NOT NULL DEFAULT '#dbeafe',
+  phone TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
   joined_at TEXT NOT NULL
 );
@@ -48,6 +49,10 @@ CREATE TABLE IF NOT EXISTS tickets (
   priority TEXT NOT NULL DEFAULT 'Medium' CHECK (priority IN ('Low', 'Medium', 'High', 'Urgent')),
   status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'In Progress', 'Resolved', 'Closed')),
   admin_note TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL DEFAULT '',
+  asset_tag TEXT NOT NULL DEFAULT '',
+  contact_phone TEXT NOT NULL DEFAULT '',
+  resolution_summary TEXT NOT NULL DEFAULT '',
   attachment_url TEXT,
   member_id INTEGER NOT NULL REFERENCES users(user_id),
   assigned_to_id INTEGER REFERENCES users(user_id),

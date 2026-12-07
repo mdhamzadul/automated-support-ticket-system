@@ -38,7 +38,7 @@
     resetPassword: (token, newPassword) => request('/api/auth/reset-password', { method: 'POST', body: { token, newPassword } }),
     changePassword: (currentPassword, newPassword) => request('/api/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
 
-    getStats: () => request('/api/stats'),
+    getStats: (period = 'all') => request(`/api/stats?period=${encodeURIComponent(period)}`),
     getTickets: (params = {}) => {
       const qs = new URLSearchParams();
       Object.entries(params).forEach(([k, v]) => {

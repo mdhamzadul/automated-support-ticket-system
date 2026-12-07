@@ -37,7 +37,10 @@ const PUBLIC_FILES = new Set([
   '/script.js',
   '/admin.js',
   '/member.js',
-  '/data.js'
+  '/data.js',
+  '/manifest.json',
+  '/sw.js',
+  '/icon.svg'
 ]);
 
 function applySecurityHeaders(res, config) {

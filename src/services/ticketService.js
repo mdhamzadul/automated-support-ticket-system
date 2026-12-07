@@ -128,7 +128,7 @@ class TicketService {
 
   getMembers() {
     return this.db.prepare(`
-      SELECT u.user_id, u.code, u.full_name, u.email, u.designation, u.status, u.joined_at,
+      SELECT u.user_id, u.code, u.full_name, u.email, u.designation, u.phone, u.status, u.joined_at,
              r.role_name, d.dept_name,
              (SELECT COUNT(*) FROM tickets t WHERE t.member_id = u.user_id) AS ticket_count
       FROM users u
@@ -141,6 +141,7 @@ class TicketService {
       id: row.code || `MEM-${String(row.user_id).padStart(3, '0')}`,
       name: row.full_name,
       email: row.email,
+      phone: row.phone || '',
       department: row.dept_name,
       role: row.designation,
       systemRole: row.role_name,
@@ -150,7 +151,7 @@ class TicketService {
     }));
   }
 
-  createMember({ name, email, department, designation, password }) {
+  createMember({ name, email, department, designation, phone, password }) {
     const cleanEmail = String(email || '').trim().toLowerCase();
     const cleanName = String(name || '').trim();
     if (!cleanName || !cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -175,12 +176,13 @@ class TicketService {
     const code = `MEM-${String(count).padStart(3, '0')}`;
     const passHash = hashPassword(password || 'password123');
 
+    const cleanPhone = String(phone || '').trim().slice(0, 30);
     const res = this.db.prepare(`
       INSERT INTO users (
         code, full_name, email, password_hash, role_id, dept_id,
-        designation, specialty, avatar, color, bg, status, joined_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, '#1e40af', '#dbeafe', 'Active', ?)
-    `).run(code, cleanName, cleanEmail, passHash, roleId, deptId, designation || 'Standard Member', initials, joinedAt);
+        designation, specialty, avatar, color, bg, phone, status, joined_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, '#1e40af', '#dbeafe', ?, 'Active', ?)
+    `).run(code, cleanName, cleanEmail, passHash, roleId, deptId, designation || 'Standard Member', initials, cleanPhone, joinedAt);
 
     return {
       userId: Number(res.lastInsertRowid),
@@ -464,6 +466,10 @@ class TicketService {
       closedAt: row.closed_at,
       autoClosed: Boolean(row.auto_closed),
       adminNote: row.admin_note || '',
+      location: row.location || '',
+      assetTag: row.asset_tag || '',
+      contactPhone: row.contact_phone || row.member_phone || '',
+      resolutionSummary: row.resolution_summary || '',
       attachment: row.attachment_url || null,
       comments,
       feedback: feedbackRow ? {
@@ -515,12 +521,14 @@ class TicketService {
         LOWER(t.ticket_id) LIKE ? OR
         LOWER(t.title) LIKE ? OR
         LOWER(t.description) LIKE ? OR
+        LOWER(t.location) LIKE ? OR
+        LOWER(t.asset_tag) LIKE ? OR
         LOWER(c.category_name) LIKE ? OR
         LOWER(m.full_name) LIKE ? OR
         LOWER(m.email) LIKE ? OR
         LOWER(COALESCE(a.full_name, '')) LIKE ?
       )`);
-      params.push(q, q, q, q, q, q, q);
+      params.push(q, q, q, q, q, q, q, q, q);
     }
 
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -539,7 +547,7 @@ class TicketService {
     const total = this.db.prepare(`SELECT COUNT(*) AS cnt ${baseJoin}`).get(...params).cnt;
 
     const rows = this.db.prepare(`
-      SELECT t.*, m.full_name AS member_name, m.email AS member_email,
+      SELECT t.*, m.full_name AS member_name, m.email AS member_email, m.phone AS member_phone,
              a.full_name AS assigned_name, a.designation AS assigned_designation,
              c.category_name
       ${baseJoin}
@@ -560,7 +568,7 @@ class TicketService {
 
   getTicketById(user, ticketId) {
     const row = this.db.prepare(`
-      SELECT t.*, m.full_name AS member_name, m.email AS member_email,
+      SELECT t.*, m.full_name AS member_name, m.email AS member_email, m.phone AS member_phone,
              a.full_name AS assigned_name, a.designation AS assigned_designation,
              c.category_name
       FROM tickets t
@@ -618,6 +626,27 @@ class TicketService {
       ? payload.attachmentUrl
       : null;
 
+    const location = String(payload.location || '').trim().slice(0, 120);
+    const assetTag = String(payload.assetTag || '').trim().slice(0, 60);
+    const contactPhone = String(payload.contactPhone || '').trim().slice(0, 30);
+
+    // Allow staff to log Walk-in / Phone Call tickets on behalf of a member
+    let requesterId = user.userId;
+    let requesterName = user.name;
+    const isWalkIn = this.isStaff(user) && (payload.memberId || payload.memberEmail);
+    if (isWalkIn) {
+      const targetMember = payload.memberId
+        ? this.db.prepare('SELECT user_id, full_name FROM users WHERE user_id = ?').get(Number(payload.memberId))
+        : this.db.prepare('SELECT user_id, full_name FROM users WHERE email = ?').get(String(payload.memberEmail).trim().toLowerCase());
+      if (!targetMember) {
+        const err = new Error('Selected requester member was not found.');
+        err.statusCode = 400;
+        throw err;
+      }
+      requesterId = targetMember.user_id;
+      requesterName = targetMember.full_name;
+    }
+
     const ticketId = runInTransaction(this.db, () => {
       let catRow = this.db.prepare('SELECT category_id FROM categories WHERE category_name = ?').get(categoryName);
       if (!catRow) {
@@ -630,12 +659,14 @@ class TicketService {
 
       this.db.prepare(`
         INSERT INTO tickets (
-          ticket_id, title, description, priority, status, admin_note, attachment_url,
+          ticket_id, title, description, priority, status, admin_note,
+          location, asset_tag, contact_phone, resolution_summary, attachment_url,
           member_id, assigned_to_id, category_id, tags_json, created_at, created_at_iso, updated_at
-        ) VALUES (?, ?, ?, ?, 'Pending', '', ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, 'Pending', '', ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-        newId, title, description, priority, attachmentUrl,
-        user.userId, assignment.userId, catRow.category_id, JSON.stringify(tags),
+        newId, title, description, priority,
+        location, assetTag, contactPhone, attachmentUrl,
+        requesterId, assignment.userId, catRow.category_id, JSON.stringify(tags),
         nowStr, nowIso, nowStr
       );
 
@@ -643,9 +674,15 @@ class TicketService {
         INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
         VALUES (?, ?, ?, ?, ?, ?, 0, ?)
       `);
+      const locNote = location ? ` Location: ${location}.` : '';
+      const assetNote = assetTag ? ` Device/Asset: ${assetTag}.` : '';
       insertAudit.run(
-        newId, user.userId, user.name, 'member', 'Ticket Created',
-        `Submitted issue in category: ${categoryName} with priority: ${priority}.`, nowStr
+        newId, user.userId, user.name, isWalkIn ? 'admin' : 'member',
+        isWalkIn ? 'Logged via Phone / Walk-in' : 'Ticket Created',
+        isWalkIn
+          ? `Logged on behalf of ${requesterName} (${categoryName}, ${priority}).${locNote}${assetNote}`
+          : `Submitted issue in category: ${categoryName} with priority: ${priority}.${locNote}${assetNote}`,
+        nowStr
       );
       insertAudit.run(
         newId, assignment.userId, 'System Decision Engine', 'admin', 'Technician Assigned',
@@ -653,8 +690,8 @@ class TicketService {
       );
 
       this.createNotification({
-        title: 'New Support Ticket Created',
-        message: `${user.name} submitted ${newId} ("${title}"). ${assignment.explanation}`,
+        title: isWalkIn ? 'Phone / Walk-in Ticket Logged' : 'New Support Ticket Created',
+        message: `${requesterName} - ${newId} ("${title}"). ${assignment.explanation}`,
         ticketId: newId,
         targetRole: 'admin',
         targetUserId: assignment.userId
@@ -701,6 +738,9 @@ class TicketService {
     const newStatus = payload.status && VALID_STATUSES.has(payload.status) ? payload.status : row.status;
     const newPriority = payload.priority && VALID_PRIORITIES.has(payload.priority) ? payload.priority : row.priority;
     const newNote = typeof payload.adminNote === 'string' ? payload.adminNote.trim().slice(0, 2000) : row.admin_note;
+    const newResolutionSummary = typeof payload.resolutionSummary === 'string'
+      ? payload.resolutionSummary.trim().slice(0, 1000)
+      : (row.resolution_summary || '');
     const newAssignedId = payload.assignedTo !== undefined
       ? this.resolveTechnicianId(payload.assignedTo)
       : row.assigned_to_id;
@@ -718,6 +758,7 @@ class TicketService {
       closedAt = null;
       autoClosed = 0;
     } else if (newStatus === 'Closed') {
+      resolvedAt = resolvedAt || now.toISOString();
       closedAt = now.toISOString();
       autoCloseAt = null;
     } else if (newStatus === 'Pending' || newStatus === 'In Progress') {
@@ -730,10 +771,10 @@ class TicketService {
     runInTransaction(this.db, () => {
       this.db.prepare(`
         UPDATE tickets
-        SET status = ?, priority = ?, admin_note = ?, assigned_to_id = ?,
+        SET status = ?, priority = ?, admin_note = ?, resolution_summary = ?, assigned_to_id = ?,
             updated_at = ?, resolved_at = ?, auto_close_at = ?, closed_at = ?, auto_closed = ?
         WHERE ticket_id = ?
-      `).run(newStatus, newPriority, newNote, newAssignedId, nowStr, resolvedAt, autoCloseAt, closedAt, autoClosed, ticketId);
+      `).run(newStatus, newPriority, newNote, newResolutionSummary, newAssignedId, nowStr, resolvedAt, autoCloseAt, closedAt, autoClosed, ticketId);
 
       const insertAudit = this.db.prepare(`
         INSERT INTO audit_logs (ticket_id, actor_id, actor_name, actor_role, action, detail, is_private, created_at)
@@ -747,13 +788,16 @@ class TicketService {
       }
 
       if (newStatus !== row.status) {
+        const summaryPart = newResolutionSummary ? ` Resolution: ${newResolutionSummary}` : '';
         insertAudit.run(
           ticketId, user.userId, user.name, `Status Changed to ${newStatus}`,
-          newNote ? `Admin Note: ${newNote}` : `Status transitioned from ${row.status} to ${newStatus}.`,
+          (newNote ? `Admin Note: ${newNote}` : `Status transitioned from ${row.status} to ${newStatus}.`) + summaryPart,
           nowStr
         );
       } else if (newNote !== row.admin_note && newNote) {
         insertAudit.run(ticketId, user.userId, user.name, 'Admin Note Updated', newNote, nowStr);
+      } else if (newResolutionSummary !== (row.resolution_summary || '') && newResolutionSummary) {
+        insertAudit.run(ticketId, user.userId, user.name, 'Resolution Summary Updated', newResolutionSummary, nowStr);
       }
 
       if (newStatus === 'Resolved' && row.status !== 'Resolved') {
@@ -1052,7 +1096,7 @@ class TicketService {
     }
   }
 
-  getStats(user) {
+  getStats(user, period = 'all') {
     if (!this.isStaff(user)) {
       const counts = this.db.prepare(`
         SELECT status, COUNT(*) AS cnt FROM tickets WHERE member_id = ? GROUP BY status
@@ -1065,6 +1109,22 @@ class TicketService {
         resolved,
         total: active + resolved
       };
+    }
+
+    const cleanPeriod = ['today', 'week', 'month', 'all'].includes(period) ? period : 'all';
+    let periodCutoffIso = null;
+    if (cleanPeriod !== 'all') {
+      const d = new Date();
+      if (cleanPeriod === 'today') {
+        d.setHours(0, 0, 0, 0);
+      } else if (cleanPeriod === 'week') {
+        d.setDate(d.getDate() - 7);
+        d.setHours(0, 0, 0, 0);
+      } else if (cleanPeriod === 'month') {
+        d.setDate(d.getDate() - 30);
+        d.setHours(0, 0, 0, 0);
+      }
+      periodCutoffIso = d.toISOString();
     }
 
     const statusRows = this.db.prepare('SELECT status, COUNT(*) AS cnt FROM tickets GROUP BY status').all();
@@ -1087,12 +1147,19 @@ class TicketService {
 
     const admins = this.getStaffAdmins();
     const techWorkload = admins.map(a => {
-      const counts = this.db.prepare(`
-        SELECT
-          SUM(CASE WHEN status IN ('Pending', 'In Progress') THEN 1 ELSE 0 END) AS active_cnt,
-          SUM(CASE WHEN status IN ('Resolved', 'Closed') THEN 1 ELSE 0 END) AS resolved_cnt
-        FROM tickets WHERE assigned_to_id = ?
-      `).get(a.userId);
+      const counts = periodCutoffIso
+        ? this.db.prepare(`
+            SELECT
+              SUM(CASE WHEN status IN ('Pending', 'In Progress') AND created_at_iso >= ? THEN 1 ELSE 0 END) AS active_cnt,
+              SUM(CASE WHEN status IN ('Resolved', 'Closed') AND COALESCE(closed_at, resolved_at, created_at_iso) >= ? THEN 1 ELSE 0 END) AS resolved_cnt
+            FROM tickets WHERE assigned_to_id = ?
+          `).get(periodCutoffIso, periodCutoffIso, a.userId)
+        : this.db.prepare(`
+            SELECT
+              SUM(CASE WHEN status IN ('Pending', 'In Progress') THEN 1 ELSE 0 END) AS active_cnt,
+              SUM(CASE WHEN status IN ('Resolved', 'Closed') THEN 1 ELSE 0 END) AS resolved_cnt
+            FROM tickets WHERE assigned_to_id = ?
+          `).get(a.userId);
       return {
         userId: a.userId,
         name: a.name,
@@ -1101,9 +1168,23 @@ class TicketService {
       };
     });
 
+    const periodResolvedCount = periodCutoffIso
+      ? this.db.prepare(`
+          SELECT COUNT(*) AS cnt FROM tickets
+          WHERE status IN ('Resolved', 'Closed') AND COALESCE(closed_at, resolved_at, created_at_iso) >= ?
+        `).get(periodCutoffIso).cnt
+      : (statusMap['Resolved'] || 0) + (statusMap['Closed'] || 0);
+
+    const periodCreatedCount = periodCutoffIso
+      ? this.db.prepare('SELECT COUNT(*) AS cnt FROM tickets WHERE created_at_iso >= ?').get(periodCutoffIso).cnt
+      : Object.values(statusMap).reduce((sum, n) => sum + n, 0);
+
     const total = Object.values(statusMap).reduce((sum, n) => sum + n, 0);
 
     return {
+      period: cleanPeriod,
+      periodCreated: Number(periodCreatedCount || 0),
+      periodResolved: Number(periodResolvedCount || 0),
       pending: statusMap['Pending'] || 0,
       inProgress: statusMap['In Progress'] || 0,
       resolved: statusMap['Resolved'] || 0,
@@ -1194,7 +1275,7 @@ class TicketService {
     }
     const settings = this.getSettings();
     const rows = this.db.prepare(`
-      SELECT t.*, m.full_name AS member_name, m.email AS member_email,
+      SELECT t.*, m.full_name AS member_name, m.email AS member_email, m.phone AS member_phone,
              a.full_name AS assigned_name, a.designation AS assigned_designation,
              c.category_name
       FROM tickets t

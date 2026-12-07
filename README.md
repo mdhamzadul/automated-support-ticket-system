@@ -1,23 +1,23 @@
 # Automated Support Ticket System 🎫
 
-A full-stack **Automated Support Ticket System** built on a 3-tier architecture (Node.js REST API, 3NF SQLite relational database, and responsive HTML/CSS/JavaScript portals) with Role-Based Access Control (RBAC), intelligent technician routing, background SLA escalation, 48-hour auto-close automation, real-time Server-Sent Events (SSE), and activity audit trails.
+A full-stack, mobile-ready **Automated Support Ticket System** built on a **3-tier architecture** (zero-dependency Node.js REST API, normalized 3NF SQLite database, and responsive PWA portals). Designed for real-world IT & on-site support teams where users report issues directly from their phones, tickets automatically route to available engineers, every field visit and fix is permanently audited, and daily/monthly team workload is tracked automatically.
 
 ---
 
 ## 🏗️ System Architecture
 
-- **Presentation Layer (`index.html`, `admin-dashboard.html`, `member-dashboard.html`, `api.js`):**
-  - Role-protected Admin Operations Dashboard and Member Workspace.
-  - Real-time cross-browser updates via Server-Sent Events (`/api/events`).
-  - Dark/Light mode, keyboard shortcuts (`?`, `/`, `Ctrl+K`, `N`, `R`, `Alt+T`, `Alt+S`), Web Audio API chimes, and printable ticket dossiers.
+- **Presentation Layer & PWA (`index.html`, `admin-dashboard.html`, `member-dashboard.html`, `api.js`, `manifest.json`, `sw.js`):**
+  - Installable **Progressive Web App (PWA)** for mobile home screens with offline-ready app shell caching.
+  - Real-time cross-browser updates via **Server-Sent Events (`/api/events`)**.
+  - Dark/Light theme, keyboard shortcuts (`?`, `/`, `Ctrl+K`, `N`, `R`, `Alt+T`, `Alt+S`), Web Audio API alert chimes, 1-click Ticket ID copy, and printable ticket dossiers.
 - **Application Layer (`server.js`, `src/`):**
-  - Zero-dependency Node.js HTTP server (`>=22.5.0`) with security headers, CSP, and sliding-window auth rate limiting.
+  - Zero-dependency Node.js HTTP server (`>= 22.5.0`) with security headers, CSP, CSRF origin checks, and sliding-window auth rate limiting.
   - `scrypt` per-user salted password hashing and `HttpOnly; SameSite=Lax` DB-backed sessions.
-  - Strict RBAC & privacy isolation: members can only access their own tickets, and `is_private` staff notes and internal audit entries are stripped server-side.
-  - Validated image uploads (`/api/uploads`) checking magic bytes and file size (`<= 2MB`).
+  - Strict RBAC & privacy isolation: members only see their own tickets, and `is_private` staff notes and internal audit entries are stripped server-side.
+  - Magic-byte validated image uploads (`/api/uploads`, `<= 2MB`) with mobile camera capture support.
   - Background worker (`src/jobs/slaWorker.js`) running periodic SLA breach escalation and 48-hour auto-closure.
 - **Data Layer (`src/db/schema.sql`, `src/db/database.js`):**
-  - Normalized **3NF SQLite** schema following [`SRS_AND_ERD.md`](SRS_AND_ERD.md): `roles`, `departments`, `users`, `categories`, `tickets`, `ticket_comments`, `ticket_feedback`, `audit_logs`, `notifications`, `system_settings`, `sessions`, and `password_resets`.
+  - Normalized **3NF SQLite** schema with automatic schema migrations (`schema_migrations`): `roles`, `departments`, `users`, `categories`, `tickets`, `ticket_comments`, `ticket_feedback`, `audit_logs`, `notifications`, `system_settings`, `sessions`, and `password_resets`.
 
 ---
 
@@ -25,23 +25,24 @@ A full-stack **Automated Support Ticket System** built on a 3-tier architecture 
 
 ### 1. 🔐 Authentication, Registration & RBAC (`index.html`)
 - **Email & Password Authentication:** Verified against salted `scrypt` password hashes in SQLite.
-- **Route Guards:** Unauthenticated requests to `/api/*` return `401 Unauthorized`, and dashboard portals redirect unauthenticated/unauthorized users back to `index.html`.
-- **Member Self-Registration & Password Reset:** Configurable open registration and token-based password reset flow (`/api/auth/register`, `/api/auth/forgot-password`, `/api/auth/reset-password`).
-- **Environment-Gated Demo Switcher:** Controlled by `ENABLE_DEMO_LOGIN` (`true` in development, set `false` in production).
+- **Route Guards:** Unauthenticated `/api/*` requests return `401 Unauthorized`; portals verify active sessions and redirect unauthorized roles.
+- **Member Self-Registration & Password Reset:** Configurable open registration and token-based password reset (`/api/auth/register`, `/api/auth/forgot-password`, `/api/auth/reset-password`).
+- **Environment-Gated Demo Switcher:** Controlled by `ENABLE_DEMO_LOGIN` (`true` in development, `false` in production).
 
-### 2. 🛡️ Admin Operations Dashboard (`admin-dashboard.html`)
-- **Analytics & Live Stats:** Real-time counts (Pending, In Process, Assigned To Me, Resolved, Closed), satisfaction score, and Chart.js visualizations.
+### 2. 🛡️ Admin Operations & Field Support Dashboard (`admin-dashboard.html`)
+- **📞 Quick Log Walk-in / Phone Call Ticket:** Staff can immediately log tickets on behalf of callers/walk-in users with location, device/asset tag, and phone number so zero support calls go unrecorded.
+- **📍 Field Context & 1-Click Calling:** Every ticket displays **Location / Room / Floor**, **Device / Asset ID**, and a clickable **`tel:` phone link** so engineers know exactly where to go and who to call.
+- **✅ Instant Close & Resolution Summary:** Close tickets immediately on-site (without waiting for the 48h timer) and log a **Resolution Summary / Parts Replaced** note for future reference.
+- **📅 Daily, Weekly & Monthly Work Reports (`?period=today|week|month|all`):** Track how many tickets were created and resolved today, over the last 7 days, over the last 30 days, or all-time per technician via live Chart.js analytics.
 - **Intelligent Auto-Assignment Engine:**
   - **Load Balancing (Least Workload):** Routes to the active engineer with the fewest open tickets.
   - **Round-Robin:** Cycles sequentially across active administrators.
   - **Domain Specialization:** Routes tickets by category (`Network`, `Hardware`, `Software`, `Account & Access`, `Billing`).
-- **Server-Side Search, Filtering & Pagination:** Query by keyword, status, priority, or "Assigned To Me" with paginated results.
-- **Staff Internal Notes & Canned Responses:** Toggle between Public Replies and Staff-Only Private Notes (`isPrivate: true`), plus quick canned templates.
-- **Exports & Backup:** Formula-safe CSV export (`/api/tickets/export/csv`), printable ticket dossier, and full database JSON backup export (`/api/backup`).
-- **System Settings & SLA Targets:** Configure brand name, routing strategy, registration policy, audio chimes, auto-escalation, and priority SLA hour limits.
+- **Staff Internal Notes & Canned Responses:** Toggle between Public Replies and Staff-Only Private Notes (`isPrivate: true`), plus quick canned reply templates.
+- **Exports & Backup:** Formula-safe CSV export (`/api/tickets/export/csv` including Location, Asset Tag, Contact Phone, and Resolution Summary), printable ticket dossier, and full database JSON backup (`/api/backup`).
 
-### 3. 👤 Member Workspace (`member-dashboard.html`)
-- **Create Tickets & Attachments:** Submit tickets with category, priority, tags, character-limited description, and validated screenshot uploads stored in `uploads/`.
+### 3. 👤 Mobile-Ready Member Workspace (`member-dashboard.html`)
+- **Create Tickets from Phone + Camera Capture:** Submit issues with Title, Category, Priority, **Location / Room**, **Device / Asset ID**, **Contact Phone**, Tags, and direct mobile camera photo capture (`capture="environment"`).
 - **Smart Auto-Help & Knowledge Base:** Real-time troubleshooting suggestions while typing ticket titles and a searchable self-service Knowledge Base.
 - **Live Pipeline, Replies & Audit Trail:** Track `Submitted ➔ Pending Review ➔ In Process ➔ Resolved`, exchange public replies, and print privacy-safe ticket summaries.
 - **48-Hour Reopen & 5-Star Feedback:** Reopen `Resolved` tickets within 48 hours if an issue persists, and submit 1–5★ satisfaction ratings.
@@ -52,44 +53,40 @@ A full-stack **Automated Support Ticket System** built on a 3-tier architecture 
 
 ```text
 automated-support-ticket-system/
-├── server.js                   # HTTP server entrypoint & static/API router
+├── server.js                   # HTTP server entrypoint, security headers & router
 ├── package.json                # Node.js >=22.5.0 scripts & metadata
 ├── .env.example                # Environment configuration template
+├── Dockerfile & docker-compose.yml
+├── manifest.json / sw.js / icon.svg  # Installable PWA manifest & service worker
 ├── src/
 │   ├── config.js               # Environment & runtime configuration loader
 │   ├── db/
 │   │   ├── schema.sql          # 3NF relational schema (SQLite)
-│   │   └── database.js         # DB initializer & idempotent seed data
+│   │   └── database.js         # DB initializer, migrations & idempotent seed data
 │   ├── middleware/
 │   │   └── auth.js             # Session cookies, auth lookup & rate limiter
 │   ├── routes/
 │   │   └── api.js              # REST API endpoints (/api/*)
 │   ├── services/
-│   │   ├── ticketService.js    # Ticket lifecycle, routing, RBAC & stats
+│   │   ├── ticketService.js    # Ticket lifecycle, routing, stats, RBAC & field data
 │   │   ├── uploadService.js    # Magic-byte image upload validator & storage
 │   │   ├── sseService.js       # Server-Sent Events real-time broadcaster
-│   │   ├── emailService.js     # Outbound email/audit dispatcher
+│   │   ├── emailService.js     # Outbound SMTP / audit email dispatcher
 │   │   └── kbData.js           # Knowledge Base, canned replies & smart tips
 │   ├── jobs/
 │   │   └── slaWorker.js        # Background SLA escalation & 48h auto-close job
 │   └── utils/
 │       └── security.js         # scrypt hashing, tokens & CSV sanitization
 ├── index.html                  # Sign In / Register / Password Reset portal
-├── admin-dashboard.html        # Admin operations portal
+├── admin-dashboard.html        # Admin operations & field dispatch portal
 ├── member-dashboard.html       # Member self-service portal
 ├── api.js                      # Frontend fetch & SSE client wrapper
-├── script.js                   # Auth portal controller
-├── admin.js                    # Admin dashboard controller
-├── member.js                   # Member workspace controller
-├── data.js                     # Shared UI theme/sound helpers & unit data model
-├── style.css                   # Auth portal styles (Light & Dark mode)
-├── dashboard.css               # Dashboard styles (Light & Dark mode)
-├── uploads/                    # Uploaded ticket screenshots (git-ignored)
+├── script.js / admin.js / member.js / data.js
+├── style.css / dashboard.css
+├── uploads/                    # Uploaded ticket photos (git-ignored)
 ├── test_enterprise_features.js # Unit tests for client/data helpers (30 tests)
-├── test_backend_api.js         # Full-stack API, DB, RBAC & worker tests (52 tests)
-├── SRS_AND_ERD.md              # Software Requirement Specification & 3NF ERD
-├── SRS_AND_ERD.docx / .pdf     # SRS & ERD documents
-├── Startup_Idea_Proposal.docx / .pdf
+├── test_backend_api.js         # Full-stack API, DB, RBAC & field tests (56 tests)
+├── SRS_AND_ERD.md / .docx / .pdf
 └── README.md
 ```
 
@@ -98,7 +95,7 @@ automated-support-ticket-system/
 ## 💻 Setup & Running
 
 ### Prerequisites
-- **Node.js `>= 22.5.0`** (uses built-in `node:sqlite`, `node:http`, and `node:crypto` — no external npm packages or C++ build tools required).
+- **Node.js `>= 22.5.0`** (uses built-in `node:sqlite`, `node:http`, and `node:crypto` — zero external npm packages required).
 
 ### Run Locally
 1. Clone the repository and enter the directory:
@@ -106,7 +103,7 @@ automated-support-ticket-system/
    git clone https://github.com/mdhamzadul/automated-support-ticket-system.git
    cd automated-support-ticket-system
    ```
-2. *(Optional)* Create a `.env` file from `.env.example` to customize port, session secret, or demo mode:
+2. *(Optional)* Copy `.env.example` to `.env` to customize port, session secret, SMTP, or demo mode:
    ```bash
    cp .env.example .env
    ```
@@ -114,27 +111,25 @@ automated-support-ticket-system/
    ```bash
    npm start
    ```
-4. Open `http://127.0.0.1:8080` in your browser.
+4. Open `http://127.0.0.1:8080` in your browser (or install to your phone home screen via browser **"Add to Home Screen / Install App"**).
 
 ---
 
 ## ⚙️ Production Deployment
 
 ### 1. Environment Variables (`.env`)
-Copy `.env.example` to `.env` and set production values:
 - `NODE_ENV=production`
-- `HOST=0.0.0.0` (or behind reverse proxy)
+- `HOST=0.0.0.0`
 - `SESSION_SECRET=<long-random-hex-string>` (`openssl rand -hex 32`)
 - `COOKIE_SECURE=true` (when served over HTTPS)
 - `ENABLE_DEMO_LOGIN=false` (hides 1-click demo switcher on login screen)
-- `SEED_DEMO_DATA=false` (prevents seeding default demo users/tickets)
+- `SEED_DEMO_DATA=false` (prevents seeding default demo accounts)
 - `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (bootstraps initial Super Admin on empty DB)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (enables real outbound SMTP email notifications)
 
 ### 2. Run with Docker
 ```bash
 cp .env.example .env
-# Edit .env with production secrets & bootstrap admin credentials
 docker compose up -d --build
 ```
 Persistent SQLite WAL database (`data/support_desk.db`) and uploaded attachments (`uploads/`) are mounted via named Docker volumes, with built-in healthchecks on `GET /api/health`.
@@ -153,14 +148,16 @@ Persistent SQLite WAL database (`data/support_desk.db`) and uploaded attachments
 | `POST /api/auth/forgot-password` / `reset-password` | Public | Token-based password reset |
 | `POST /api/auth/change-password` | Authenticated | Change current user's password |
 | `PATCH /api/users/:id/status` | Admin | Activate or deactivate user account & revoke sessions |
-| `GET /api/tickets` / `POST /api/tickets` | Authenticated | List (paginated, RBAC-scoped) / create tickets |
-| `GET` / `PATCH` / `DELETE /api/tickets/:id` | Scoped / Staff | View, update status/assignee (Staff), delete (Admin) |
+| `GET /api/tickets` / `POST /api/tickets` | Authenticated | List (paginated, RBAC-scoped) or create tickets (supports Walk-in/Call logging by Staff) |
+| `GET` / `PATCH` / `DELETE /api/tickets/:id` | Scoped / Staff | View, update status/assignee/resolutionSummary (Staff), delete (Admin) |
 | `POST /api/tickets/:id/comments` | Scoped | Add public reply or staff-only private note |
 | `POST /api/tickets/:id/reactivate` | Scoped | Reopen `Resolved` ticket within 48h window |
 | `POST /api/tickets/:id/feedback` | Scoped | Submit 1–5★ rating & comment |
-| `POST /api/uploads` | Authenticated | Upload validated PNG/JPEG/GIF/WebP screenshot |
+| `POST /api/uploads` | Authenticated | Upload validated PNG/JPEG/GIF/WebP photo |
 | `GET /api/events` | Authenticated | Real-time SSE updates stream |
-| `GET /api/stats` / `GET /api/backup` | Staff / Admin | Analytics & full JSON backup export |
+| `GET /api/stats?period=today\|week\|month\|all` | Staff / Member | Period-filtered workload analytics & summary counts |
+| `GET /api/tickets/export/csv` | Admin | Formula-safe CSV export with field metadata |
+| `GET /api/backup` | Admin | Full JSON database snapshot export |
 | `GET /api/settings` / `PUT /api/settings` | Scoped / Admin | Read or update SLA & system rules |
 
 ---
@@ -185,8 +182,5 @@ Run both the unit suite and the full-stack API/DB/RBAC integration suite:
 npm test
 ```
 
-Or run individually:
-```bash
-npm run test:unit   # Runs test_enterprise_features.js (30 tests)
-npm run test:api    # Runs test_backend_api.js (52 tests)
-```
+- `npm run test:unit` — Runs [`test_enterprise_features.js`](test_enterprise_features.js) (**30/30 passing**)
+- `npm run test:api` — Runs [`test_backend_api.js`](test_backend_api.js) (**56/56 passing**)

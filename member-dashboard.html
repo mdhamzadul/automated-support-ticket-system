@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>Member Portal - Automated Support Ticket System</title>
   <link rel="stylesheet" href="dashboard.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -241,13 +244,29 @@
             </div>
             <textarea id="ticketDescription" rows="4" maxlength="1000" placeholder="Please specify steps to reproduce, error codes, and what you've tried so far..." required></textarea>
           </div>
-          <div class="form-group">
-            <label for="ticketTagsInput">Tags / Keywords (Optional, comma-separated)</label>
-            <input type="text" id="ticketTagsInput" placeholder="e.g. VPN, Chrome, Windows, Urgent">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="ticketLocationInput">Location / Room / Floor</label>
+              <input type="text" id="ticketLocationInput" placeholder="e.g. 3rd Floor, Room 302">
+            </div>
+            <div class="form-group">
+              <label for="ticketAssetInput">Device / Asset ID (Optional)</label>
+              <input type="text" id="ticketAssetInput" placeholder="e.g. PC-14 or HP-Printer-01">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="ticketPhoneInput">Contact Phone / Ext. (Optional)</label>
+              <input type="text" id="ticketPhoneInput" placeholder="e.g. 017XXXXXXXX or Ext 204">
+            </div>
+            <div class="form-group">
+              <label for="ticketTagsInput">Tags / Keywords (Optional, comma-separated)</label>
+              <input type="text" id="ticketTagsInput" placeholder="e.g. VPN, Chrome, Windows">
+            </div>
           </div>
           <div class="form-group">
-            <label for="ticketAttachment">Attach Screenshot (Optional)</label>
-            <input type="file" id="ticketAttachment" accept="image/*" style="padding: 7px;">
+            <label for="ticketAttachment">Attach Photo / Screenshot (Camera Supported)</label>
+            <input type="file" id="ticketAttachment" accept="image/*" capture="environment" style="padding: 7px;">
             <img id="attachmentPreviewImg" class="attachment-preview" style="display:none;" alt="Screenshot preview">
           </div>
         </div>

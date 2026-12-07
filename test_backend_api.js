@@ -455,6 +455,64 @@ async function run() {
     } finally {
       await new Promise(resolve => smtpServer.close(resolve));
     }
+
+    // Suite 8: Field Support Features (Location, Asset Tag, Walk-in Call Ticket, Instant Close & Period Stats)
+    console.log('\n[Suite 8: Field Support, Walk-in Call Log, Instant Close & Period Stats]');
+    const callTicketRes = await httpReq(baseUrl, '/api/tickets', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        memberEmail: 'alex@company.com',
+        contactPhone: '01711000000',
+        location: '3rd Floor, Room 305',
+        assetTag: 'HP-LJ-305',
+        title: 'Printer paper jam and offline',
+        category: 'Hardware',
+        priority: 'High',
+        description: 'Called from Accounts desk regarding offline printer.'
+      }
+    });
+    assert(
+      callTicketRes.status === 201 &&
+      callTicketRes.data.ticket.memberEmail === 'alex@company.com' &&
+      callTicketRes.data.ticket.location === '3rd Floor, Room 305' &&
+      callTicketRes.data.ticket.assetTag === 'HP-LJ-305' &&
+      callTicketRes.data.ticket.contactPhone === '01711000000',
+      'Admin logged Walk-in/Call ticket on behalf of member with location, assetTag & contactPhone'
+    );
+
+    const instantCloseRes = await httpReq(baseUrl, `/api/tickets/${callTicketRes.data.ticket.id}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: {
+        status: 'Closed',
+        resolutionSummary: 'Cleared jammed roller and restarted print spooler'
+      }
+    });
+    assert(
+      instantCloseRes.status === 200 &&
+      instantCloseRes.data.ticket.status === 'Closed' &&
+      instantCloseRes.data.ticket.resolutionSummary === 'Cleared jammed roller and restarted print spooler',
+      'Admin instantly closed ticket with resolutionSummary'
+    );
+
+    const todayStatsRes = await httpReq(baseUrl, '/api/stats?period=today', { cookie: adminCookie });
+    assert(
+      todayStatsRes.status === 200 &&
+      todayStatsRes.data.period === 'today' &&
+      todayStatsRes.data.periodCreated >= 1 &&
+      todayStatsRes.data.periodResolved >= 1,
+      'Period stats (?period=today) returned today created and resolved counts'
+    );
+
+    const csvFieldRes = await httpReq(baseUrl, '/api/tickets/export/csv', { cookie: adminCookie });
+    assert(
+      csvFieldRes.status === 200 &&
+      csvFieldRes.data.includes('3rd Floor, Room 305') &&
+      csvFieldRes.data.includes('HP-LJ-305') &&
+      csvFieldRes.data.includes('Cleared jammed roller and restarted print spooler'),
+      'CSV export includes Location, Asset Tag, and Resolution Summary'
+    );
   } finally {
     await app.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

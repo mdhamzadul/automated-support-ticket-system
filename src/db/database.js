@@ -57,6 +57,29 @@ function applyMigrations(db) {
           db.exec('ALTER TABLE system_settings ADD COLUMN ticket_seq INTEGER NOT NULL DEFAULT 1004;');
         }
       }
+    },
+    {
+      version: 2,
+      name: 'add_field_support_columns',
+      up: () => {
+        const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
+        if (!userCols.includes('phone')) {
+          db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT '';");
+        }
+        const ticketCols = db.prepare('PRAGMA table_info(tickets)').all().map(c => c.name);
+        if (!ticketCols.includes('location')) {
+          db.exec("ALTER TABLE tickets ADD COLUMN location TEXT NOT NULL DEFAULT '';");
+        }
+        if (!ticketCols.includes('asset_tag')) {
+          db.exec("ALTER TABLE tickets ADD COLUMN asset_tag TEXT NOT NULL DEFAULT '';");
+        }
+        if (!ticketCols.includes('contact_phone')) {
+          db.exec("ALTER TABLE tickets ADD COLUMN contact_phone TEXT NOT NULL DEFAULT '';");
+        }
+        if (!ticketCols.includes('resolution_summary')) {
+          db.exec("ALTER TABLE tickets ADD COLUMN resolution_summary TEXT NOT NULL DEFAULT '';");
+        }
+      }
     }
   ];
 

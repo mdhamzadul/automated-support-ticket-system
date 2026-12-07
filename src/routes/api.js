@@ -349,7 +349,8 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
 
       // Stats
       if (method === 'GET' && pathname === '/api/stats') {
-        return sendJson(res, 200, ticketService.getStats(user));
+        const period = urlObj.searchParams.get('period') || 'all';
+        return sendJson(res, 200, ticketService.getStats(user, period));
       }
 
       // CSV export (Admin only per SRS RBAC)
@@ -364,12 +365,13 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
           page: 1,
           limit: 200
         });
-        const headers = ['Ticket ID', 'Title', 'Category', 'Priority', 'Status', 'Assigned To', 'Requester', 'Email', 'Created', 'Updated', 'Admin Note'];
+        const headers = ['Ticket ID', 'Title', 'Category', 'Priority', 'Status', 'Location', 'Asset Tag', 'Contact Phone', 'Assigned To', 'Requester', 'Email', 'Created', 'Updated', 'Admin Note', 'Resolution Summary'];
         const rows = result.items.map(t => [
           t.id, t.title, t.category, t.priority,
           t.status === 'In Progress' ? 'In Process' : t.status,
+          t.location || '', t.assetTag || '', t.contactPhone || '',
           t.assignedTo || 'Unassigned', t.memberName, t.memberEmail,
-          t.createdAt, t.updatedAt, t.adminNote || ''
+          t.createdAt, t.updatedAt, t.adminNote || '', t.resolutionSummary || ''
         ].map(escapeCsvCell).join(','));
         const csv = [headers.join(','), ...rows].join('\n');
         res.writeHead(200, {

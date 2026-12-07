@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>Admin Dashboard - Automated Support Ticket System</title>
   <link rel="stylesheet" href="dashboard.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -60,7 +63,8 @@
         <h1>Admin Operations Dashboard</h1>
         <p>Oversee all incoming support tickets, monitor performance, and configure system rules.</p>
       </div>
-      <div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn-secondary" id="openLogCallBtn" style="background:#eef2ff; color:#1e40af; border-color:#c7d2fe;">📞 Log Call Ticket</button>
         <button class="btn-primary" id="refreshBtn">🔄 Refresh Data</button>
       </div>
     </div>
@@ -116,9 +120,17 @@
         </div>
       </div>
       <div class="chart-card">
-        <div class="chart-header">
-          <h3><span>👨‍💻</span> Technician Workload & Resolution</h3>
-          <span style="font-size: 11px; color: var(--text-muted);">Active vs Resolved</span>
+        <div class="chart-header" style="flex-wrap:wrap; gap:8px;">
+          <div>
+            <h3><span>👨‍💻</span> Technician Workload &amp; Resolution</h3>
+            <span id="periodSummaryBadge" style="font-size: 11px; color: var(--text-muted);">Active vs Resolved</span>
+          </div>
+          <select id="statsPeriodSelect" class="filter-select" style="padding:4px 8px; font-size:12px;">
+            <option value="all">All Time</option>
+            <option value="today">Today</option>
+            <option value="week">This Week (7d)</option>
+            <option value="month">This Month (30d)</option>
+          </select>
         </div>
         <div class="chart-canvas-wrapper">
           <canvas id="technicianChart"></canvas>
@@ -370,6 +382,10 @@
           <label>Submitted By</label>
           <div id="modalTicketRequester"></div>
         </div>
+        <div class="form-group" id="modalFieldInfoGroup" style="display:none;">
+          <label>Location, Device &amp; Contact</label>
+          <div id="modalTicketFieldInfo" style="display:flex; flex-wrap:wrap; gap:8px; font-size:12.5px;"></div>
+        </div>
         <div class="form-group">
           <label>Full Description</label>
           <div id="modalTicketDesc" style="background:#f8fafc; padding:12px; border-radius:6px; font-size:13px; line-height:1.5; white-space: pre-line;"></div>
@@ -405,6 +421,10 @@
         <div class="form-group">
           <label for="modalAdminNote">Technician / Admin Note (Visible to Member)</label>
           <textarea id="modalAdminNote" rows="2" placeholder="Optional update or resolution note for the member..."></textarea>
+        </div>
+        <div class="form-group">
+          <label for="modalResolutionSummary">🔧 Resolution Summary / Parts Replaced (Optional)</label>
+          <input type="text" id="modalResolutionSummary" placeholder="e.g. Replaced Cat6 patch cable, reset switch port 12">
         </div>
 
         <!-- Activity Timeline & Audit Trail -->
@@ -450,14 +470,82 @@
           </div>
         </div>
       </div>
-      <div class="modal-footer" style="justify-content: space-between;">
+      <div class="modal-footer" style="justify-content: space-between; flex-wrap:wrap; gap:8px;">
         <button type="button" class="btn-danger" id="modalDeleteBtn">🗑️ Delete Ticket</button>
-        <div style="display:flex; gap:8px; align-items:center;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
           <button type="button" class="btn-secondary" id="modalPrintBtn" title="Print official ticket receipt or save PDF">🖨️ Print Ticket</button>
           <button type="button" class="btn-secondary" id="modalCancelBtn">Cancel</button>
+          <button type="button" class="btn-primary" id="modalInstantCloseBtn" style="background:#059669;" title="Immediately close ticket with resolution summary">✅ Instant Close</button>
           <button type="button" class="btn-primary" id="modalSaveBtn">Update Ticket Status</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Quick Log Walk-in / Phone Call Ticket Modal -->
+  <div class="modal-overlay" id="logCallModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>📞 Log Walk-in / Phone Call Ticket</h3>
+        <button class="modal-close" id="closeLogCallBtn">&times;</button>
+      </div>
+      <form id="logCallForm">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="callMemberSelect">Caller / Requester *</label>
+              <select id="callMemberSelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="callPhoneInput">Contact Phone / Ext.</label>
+              <input type="text" id="callPhoneInput" placeholder="e.g. 017XXXXXXXX / Ext 204">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="callTitleInput">Issue Summary *</label>
+            <input type="text" id="callTitleInput" placeholder="e.g. Printer offline in Accounts room" required>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="callLocationInput">Location / Room / Floor</label>
+              <input type="text" id="callLocationInput" placeholder="e.g. 2nd Floor, Room 204">
+            </div>
+            <div class="form-group">
+              <label for="callAssetInput">Device / Asset ID</label>
+              <input type="text" id="callAssetInput" placeholder="e.g. PC-14 or HP-LaserJet-02">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="callCategorySelect">Category *</label>
+              <select id="callCategorySelect" required>
+                <option value="Software">Software</option>
+                <option value="Hardware">Hardware</option>
+                <option value="Network">Network</option>
+                <option value="Account & Access">Account &amp; Access</option>
+                <option value="Billing">Billing</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="callPrioritySelect">Priority *</label>
+              <select id="callPrioritySelect" required>
+                <option value="Low">Low</option>
+                <option value="Medium" selected>Medium</option>
+                <option value="High">High</option>
+                <option value="Urgent">Urgent</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="callDescInput">Problem Details *</label>
+            <textarea id="callDescInput" rows="3" placeholder="Brief summary of what the caller reported..." required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="cancelLogCallBtn">Cancel</button>
+          <button type="submit" class="btn-primary">Create &amp; Auto-Assign Ticket</button>
+        </div>
+      </form>
     </div>
   </div>
 

@@ -438,6 +438,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div style="font-size:12px; color:var(--text-muted); margin-bottom: 12px;">
             <strong>Category:</strong> ${escapeHtml(ticket.category)} &bull;
             <strong>Assigned To:</strong> ${escapeHtml(ticket.assignedTo || 'Pending Assignment')} &bull;
+            ${ticket.location ? `<strong>📍 Location:</strong> ${escapeHtml(ticket.location)} &bull; ` : ''}
+            ${ticket.assetTag ? `<strong>💻 Device:</strong> ${escapeHtml(ticket.assetTag)} &bull; ` : ''}
+            ${ticket.contactPhone ? `<strong>📞 Phone:</strong> ${escapeHtml(ticket.contactPhone)} &bull; ` : ''}
             <strong>Created:</strong> ${escapeHtml(ticket.createdAt)} &bull;
             <strong>Last Updated:</strong> ${escapeHtml(ticket.updatedAt)}
           </div>
@@ -759,6 +762,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const category = document.getElementById('ticketCategory').value;
     const priority = document.getElementById('ticketPriority').value;
     const description = ticketDescriptionInput.value.trim();
+    const location = (document.getElementById('ticketLocationInput')?.value || '').trim();
+    const assetTag = (document.getElementById('ticketAssetInput')?.value || '').trim();
+    const contactPhone = (document.getElementById('ticketPhoneInput')?.value || '').trim();
     const ticketTagsInput = document.getElementById('ticketTagsInput');
     const tags = ticketTagsInput && ticketTagsInput.value
       ? ticketTagsInput.value.split(',').map(s => s.trim()).filter(Boolean)
@@ -778,6 +784,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         category,
         priority,
         description,
+        location,
+        assetTag,
+        contactPhone,
         tags,
         attachmentUrl
       });

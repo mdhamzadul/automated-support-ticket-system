@@ -79,6 +79,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const modalStatusSelect = document.getElementById('modalStatusSelect');
   const modalAssignSelect = document.getElementById('modalAssignSelect');
   const modalAdminNote = document.getElementById('modalAdminNote');
+  const modalResolutionSummary = document.getElementById('modalResolutionSummary');
+  const modalInstantCloseBtn = document.getElementById('modalInstantCloseBtn');
+  const modalFieldInfoGroup = document.getElementById('modalFieldInfoGroup');
+  const modalTicketFieldInfo = document.getElementById('modalTicketFieldInfo');
   const modalTicketPriority = document.getElementById('modalTicketPriority');
   const modalAttachmentBox = document.getElementById('modalAttachmentBox');
   const modalAttachmentImg = document.getElementById('modalAttachmentImg');
@@ -112,6 +116,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   const settingSlaLow = document.getElementById('settingSlaLow');
   const saveSlaBtn = document.getElementById('saveSlaBtn');
   const exportBackupBtn = document.getElementById('exportBackupBtn');
+
+  const statsPeriodSelect = document.getElementById('statsPeriodSelect');
+  const periodSummaryBadge = document.getElementById('periodSummaryBadge');
+
+  // Quick Log Call Ticket Modal Elements
+  const openLogCallBtn = document.getElementById('openLogCallBtn');
+  const logCallModal = document.getElementById('logCallModal');
+  const closeLogCallBtn = document.getElementById('closeLogCallBtn');
+  const cancelLogCallBtn = document.getElementById('cancelLogCallBtn');
+  const logCallForm = document.getElementById('logCallForm');
+  const callMemberSelect = document.getElementById('callMemberSelect');
+  const callPhoneInput = document.getElementById('callPhoneInput');
 
   // Admin Profile Badges
   const adminUserAvatar = document.getElementById('adminUserAvatar');
@@ -498,8 +514,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function renderDashboard() {
+    const period = statsPeriodSelect ? statsPeriodSelect.value : 'all';
     const [stats] = await Promise.all([
-      ApiClient.getStats().catch(() => null),
+      ApiClient.getStats(period).catch(() => null),
       loadAndRenderTickets(),
       loadUsers()
     ]);
@@ -511,6 +528,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  if (statsPeriodSelect) {
+    statsPeriodSelect.addEventListener('change', async () => {
+      const period = statsPeriodSelect.value;
+      const stats = await ApiClient.getStats(period).catch(() => null);
+      if (stats) {
+        cachedStats = stats;
+        renderStats(stats);
+        renderCharts(stats);
+      }
+    });
+  }
+
   function renderStats(stats) {
     if (pendingCountEl) pendingCountEl.textContent = stats.pending;
     if (processTasksCountEl) processTasksCountEl.textContent = stats.inProgress;
@@ -518,6 +547,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (resolvedCountEl) resolvedCountEl.textContent = stats.resolved;
     if (closedCountEl) closedCountEl.textContent = stats.closed;
     if (tabTicketCount) tabTicketCount.textContent = stats.total;
+    if (periodSummaryBadge) {
+      const labels = { all: 'All Time', today: 'Today', week: 'Last 7 Days', month: 'Last 30 Days' };
+      const label = labels[stats.period || 'all'] || 'All Time';
+      periodSummaryBadge.textContent = `${label}: ${stats.periodCreated ?? stats.total} created • ${stats.periodResolved ?? (stats.resolved + stats.closed)} finished`;
+    }
     if (avgRatingEl) {
       avgRatingEl.textContent = stats.reviewCount > 0 ? `${stats.avgRating.toFixed(1)} ★` : 'No ratings yet';
     }
@@ -659,6 +693,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       ].filter(Boolean).join(' &bull; ');
 
       const tagsHtml = (Array.isArray(ticket.tags) ? ticket.tags : []).map(t => `<span class="ticket-tag-pill">${escapeHtml(t)}</span>`).join(' ');
+      const fieldMeta = [
+        ticket.location ? `📍 ${escapeHtml(ticket.location)}` : '',
+        ticket.assetTag ? `💻 ${escapeHtml(ticket.assetTag)}` : ''
+      ].filter(Boolean).join(' &bull; ');
 
       return `
         <tr>
@@ -671,11 +709,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td>
             <div style="font-weight:600;">${escapeHtml(ticket.title)}</div>
             <div style="font-size:12px; color:#64748b;">${escapeHtml(ticket.category)} &bull; ${escapeHtml(ticket.description.substring(0, 48))}...${metaBadges ? ` &bull; <span style="color:var(--primary); font-weight:600;">${metaBadges}</span>` : ''}</div>
+            ${fieldMeta ? `<div style="font-size:11.5px; color:#0f766e; margin-top:2px; font-weight:500;">${fieldMeta}</div>` : ''}
             ${tagsHtml ? `<div style="margin-top:4px;">${tagsHtml}</div>` : ''}
           </td>
           <td>
             <div style="font-weight:500;">${escapeHtml(ticket.memberName || 'Member')}</div>
             <div style="font-size:11px; color:#64748b;">${escapeHtml(ticket.memberEmail)}</div>
+            ${ticket.contactPhone ? `<div style="font-size:11px;"><a href="tel:${escapeHtml(ticket.contactPhone)}" style="color:var(--primary); text-decoration:none;">📞 ${escapeHtml(ticket.contactPhone)}</a></div>` : ''}
           </td>
           <td style="font-size:12.5px;">${escapeHtml(ticket.assignedTo || 'Unassigned')}</td>
           <td><span class="${priorityClass}">${escapeHtml(ticket.priority)}</span></td>
@@ -896,8 +936,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     modalTicketTitle.textContent = ticket.title;
     modalTicketId.textContent = ticket.id;
     modalTicketRequester.textContent = `${ticket.memberName} (${ticket.memberEmail})`;
+    if (modalFieldInfoGroup && modalTicketFieldInfo) {
+      const parts = [];
+      if (ticket.location) parts.push(`<span class="ticket-tag-pill">📍 ${escapeHtml(ticket.location)}</span>`);
+      if (ticket.assetTag) parts.push(`<span class="ticket-tag-pill">💻 ${escapeHtml(ticket.assetTag)}</span>`);
+      if (ticket.contactPhone) {
+        parts.push(`<a href="tel:${escapeHtml(ticket.contactPhone)}" class="ticket-tag-pill" style="text-decoration:none; color:var(--primary); font-weight:600;">📞 ${escapeHtml(ticket.contactPhone)}</a>`);
+      }
+      if (parts.length) {
+        modalTicketFieldInfo.innerHTML = parts.join('');
+        modalFieldInfoGroup.style.display = 'block';
+      } else {
+        modalFieldInfoGroup.style.display = 'none';
+      }
+    }
     modalTicketDesc.textContent = ticket.description;
     if (modalAdminNote) modalAdminNote.value = ticket.adminNote || '';
+    if (modalResolutionSummary) modalResolutionSummary.value = ticket.resolutionSummary || '';
     modalTicketPriority.innerHTML = `<span class="priority-${ticket.priority.toLowerCase()}">${escapeHtml(ticket.priority)}</span> &bull; Category: <strong>${escapeHtml(ticket.category)}</strong>`;
 
     if (modalTagsContainer) {
@@ -935,8 +990,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         <option value="Pending">Pending</option>
         <option value="In Progress">In Process</option>
         <option value="Resolved">Resolved (Starts 48h Auto-Close Timer)</option>
+        <option value="Closed">Closed (Instant Close)</option>
       `;
       modalStatusSelect.value = ticket.status;
+    }
+    if (modalInstantCloseBtn) {
+      modalInstantCloseBtn.style.display = ticket.status === 'Closed' ? 'none' : 'inline-flex';
     }
 
     if (ticket.status === 'Resolved') {
@@ -1058,11 +1117,15 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div><strong>Priority:</strong> ${escapeHtml(ticket.priority)}</div>
           <div><strong>Requester:</strong> ${escapeHtml(ticket.memberName)} (${escapeHtml(ticket.memberEmail)})</div>
           <div><strong>Assigned To:</strong> ${escapeHtml(ticket.assignedTo || 'Unassigned')}</div>
+          ${ticket.location ? `<div><strong>Location:</strong> ${escapeHtml(ticket.location)}</div>` : ''}
+          ${ticket.assetTag ? `<div><strong>Device / Asset:</strong> ${escapeHtml(ticket.assetTag)}</div>` : ''}
+          ${ticket.contactPhone ? `<div><strong>Contact Phone:</strong> ${escapeHtml(ticket.contactPhone)}</div>` : ''}
           <div><strong>Created At:</strong> ${escapeHtml(ticket.createdAt)}</div>
           <div><strong>Last Updated:</strong> ${escapeHtml(ticket.updatedAt)}</div>
         </div>
         <div class="section-title">Problem Description</div>
         <div class="box">${escapeHtml(ticket.description)}</div>
+        ${ticket.resolutionSummary ? `<div class="section-title">Resolution Summary / Parts Used</div><div class="box" style="background:#ecfdf5; border-color:#a7f3d0;">${escapeHtml(ticket.resolutionSummary)}</div>` : ''}
         ${ticket.adminNote ? `<div class="section-title">Resolution / Technician Note</div><div class="box" style="background:#eff6ff; border-color:#bfdbfe;">${escapeHtml(ticket.adminNote)}</div>` : ''}
         ${commentsHtml ? `<div class="section-title">Conversation History</div>${commentsHtml}` : ''}
         <div class="section-title">Audit Trail & Timeline</div>
@@ -1089,14 +1152,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   modalCloseBtn.addEventListener('click', closeModal);
   modalCancelBtn.addEventListener('click', closeModal);
 
-  modalSaveBtn.addEventListener('click', async () => {
+  async function saveTicketUpdates(forcedStatus = null) {
     if (!activeTicketId) return;
     try {
-      const newStatus = modalStatusSelect.value;
+      const newStatus = forcedStatus || modalStatusSelect.value;
       const adminNote = modalAdminNote ? modalAdminNote.value : '';
+      const resolutionSummary = modalResolutionSummary ? modalResolutionSummary.value : '';
       const assignedTo = modalAssignSelect ? modalAssignSelect.value : undefined;
-      await ApiClient.updateTicket(activeTicketId, { status: newStatus, adminNote, assignedTo });
-      if (newStatus === 'Resolved') DataStore.playSound('resolve');
+      await ApiClient.updateTicket(activeTicketId, {
+        status: newStatus,
+        adminNote,
+        resolutionSummary,
+        assignedTo
+      });
+      if (newStatus === 'Resolved' || newStatus === 'Closed') DataStore.playSound('resolve');
       const id = activeTicketId;
       closeModal();
       await renderDashboard();
@@ -1106,7 +1175,77 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (err) {
       showToast(err.message || 'Failed to update ticket.');
     }
-  });
+  }
+
+  modalSaveBtn.addEventListener('click', () => saveTicketUpdates());
+  if (modalInstantCloseBtn) {
+    modalInstantCloseBtn.addEventListener('click', () => saveTicketUpdates('Closed'));
+  }
+
+  // Quick Log Walk-in / Phone Call Ticket Modal
+  function openLogCallModal() {
+    if (!logCallModal) return;
+    if (callMemberSelect) {
+      callMemberSelect.innerHTML = cachedMembers.length
+        ? cachedMembers.map(m => `<option value="${escapeHtml(m.email)}" data-phone="${escapeHtml(m.phone || '')}">${escapeHtml(m.name)} (${escapeHtml(m.department || 'General')})</option>`).join('')
+        : `<option value="${escapeHtml(currentAdmin.email)}">${escapeHtml(currentAdmin.name)}</option>`;
+    }
+    if (logCallForm) logCallForm.reset();
+    logCallModal.classList.add('active');
+  }
+
+  function closeLogCallModal() {
+    if (logCallModal) logCallModal.classList.remove('active');
+  }
+
+  if (openLogCallBtn) openLogCallBtn.addEventListener('click', openLogCallModal);
+  if (closeLogCallBtn) closeLogCallBtn.addEventListener('click', closeLogCallModal);
+  if (cancelLogCallBtn) cancelLogCallBtn.addEventListener('click', closeLogCallModal);
+  if (logCallModal) {
+    logCallModal.addEventListener('click', (e) => {
+      if (e.target === logCallModal) closeLogCallModal();
+    });
+  }
+  if (callMemberSelect && callPhoneInput) {
+    callMemberSelect.addEventListener('change', () => {
+      const opt = callMemberSelect.selectedOptions && callMemberSelect.selectedOptions[0];
+      if (opt && opt.dataset.phone && !callPhoneInput.value) {
+        callPhoneInput.value = opt.dataset.phone;
+      }
+    });
+  }
+  if (logCallForm) {
+    logCallForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const memberEmail = callMemberSelect ? callMemberSelect.value : '';
+        const contactPhone = callPhoneInput ? callPhoneInput.value.trim() : '';
+        const title = document.getElementById('callTitleInput').value.trim();
+        const location = document.getElementById('callLocationInput').value.trim();
+        const assetTag = document.getElementById('callAssetInput').value.trim();
+        const category = document.getElementById('callCategorySelect').value;
+        const priority = document.getElementById('callPrioritySelect').value;
+        const description = document.getElementById('callDescInput').value.trim();
+        const { ticket } = await ApiClient.createTicket({
+          memberEmail,
+          contactPhone,
+          title,
+          location,
+          assetTag,
+          category,
+          priority,
+          description
+        });
+        DataStore.playSound('newTicket');
+        closeLogCallModal();
+        await renderDashboard();
+        await renderNotifications();
+        showToast(`📞 Call Ticket ${ticket.id} logged & assigned to ${ticket.assignedTo}!`);
+      } catch (err) {
+        showToast(err.message || 'Failed to log call ticket.');
+      }
+    });
+  }
 
   if (modalDeleteBtn) {
     modalDeleteBtn.addEventListener('click', async () => {
