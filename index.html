@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login - Automated Support Ticket System</title>
+  <title>Sign In - Automated Support Ticket System</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,7 +16,13 @@
       <div class="brand-header">
         <div class="brand-icon">🎫</div>
         <h1 id="brandTitle">Support Desk</h1>
-        <p>Sign in to your support dashboard</p>
+        <p>Sign in to manage or track your support tickets</p>
+      </div>
+
+      <!-- Auth Navigation Tabs -->
+      <div class="auth-tabs" role="tablist">
+        <a href="index.html" class="auth-tab active">Sign In</a>
+        <a href="register.html" class="auth-tab" id="registerTabLink">Create Account</a>
       </div>
 
       <div id="alertBox" class="alert-box" style="display: none;"></div>
@@ -25,7 +31,7 @@
         <div class="input-group">
           <label for="roleSelect">Sign In As</label>
           <div class="input-wrapper">
-            <select id="roleSelect" style="width: 100%; padding: 12px 14px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 14px; color: #0f172a; outline: none; background: #f8fafc;">
+            <select id="roleSelect">
               <option value="admin">Administrator (Settings & Management)</option>
               <option value="member" selected>Member (Create & Track Tickets)</option>
             </select>
@@ -33,13 +39,14 @@
         </div>
 
         <div class="input-group">
-          <label for="email">Email or Username</label>
+          <label for="email">Email Address</label>
           <div class="input-wrapper">
             <input 
               type="text" 
               id="email" 
               name="email" 
               value="alex@company.com" 
+              placeholder="you@company.com"
               required
               autofocus
             >
@@ -56,7 +63,9 @@
               type="password" 
               id="password" 
               name="password" 
+              class="has-toggle"
               value="password123" 
+              placeholder="Enter your password"
               required
             >
             <button type="button" id="togglePassword" class="toggle-password-btn" title="Show or hide password">
@@ -76,6 +85,10 @@
         <button type="submit" class="submit-btn" id="submitBtn">Sign In to Dashboard</button>
       </form>
 
+      <div class="auth-switch-prompt" id="registerPrompt">
+        Don't have an account? <a href="register.html">Register as a Member</a>
+      </div>
+
       <div class="demo-section">
         <p>Quick 1-click access:</p>
         <div style="display: flex; gap: 8px; justify-content: center; margin-top: 6px;">
@@ -90,7 +103,7 @@
       </div>
 
       <footer class="login-footer">
-        <p>Need help? <a href="#">Contact Support</a></p>
+        <p>Need help? <a href="#" id="contactSupportLink">Contact Support</a></p>
       </footer>
     </div>
   </div>

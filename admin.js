@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   // Elements
   const ticketsTableBody = document.getElementById('ticketsTableBody');
   const membersTableBody = document.getElementById('membersTableBody');
@@ -97,6 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderCharts();
     });
   }
+  await DataStore.syncFromServer('admin');
   initSettings();
   renderDashboard();
   initNotifications();
@@ -109,11 +110,13 @@ document.addEventListener('DOMContentLoaded', () => {
     renderNotifications();
   });
 
-  // Auto-refresh countdown timers and auto-close check every 15s
-  setInterval(() => {
+  // Auto-refresh from backend and update countdown timers every 15s
+  setInterval(async () => {
+    await DataStore.syncFromServer('admin');
     DataStore.checkAutoClose();
     renderStats();
     renderTickets();
+    renderMembers();
     renderCharts();
     renderNotifications();
   }, 15000);
@@ -197,8 +200,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (adminMarkReadBtn) {
-      adminMarkReadBtn.addEventListener('click', () => {
-        DataStore.markNotificationsRead('admin');
+      adminMarkReadBtn.addEventListener('click', async () => {
+        await DataStore.markNotificationsReadAsync('admin');
         renderNotifications();
         showToast('All notifications marked as read.');
       });
@@ -233,14 +236,9 @@ document.addEventListener('DOMContentLoaded', () => {
     `).join('');
   }
 
-  window.handleNotifClick = function(notifId, ticketId) {
-    const all = DataStore.getAllNotifications();
-    const target = all.find(item => item.id === notifId);
-    if (target) {
-      target.read = true;
-      DataStore.saveNotifications(all);
-      renderNotifications();
-    }
+  window.handleNotifClick = async function(notifId, ticketId) {
+    await DataStore.markNotificationsReadAsync('admin', null, notifId);
+    renderNotifications();
     if (adminNotifDropdown) adminNotifDropdown.classList.remove('show');
     if (ticketId) {
       switchTab('ticketsTab');
@@ -262,25 +260,26 @@ document.addEventListener('DOMContentLoaded', () => {
     closeAddMemberBtn.addEventListener('click', closeAddMember);
     cancelAddMemberBtn.addEventListener('click', closeAddMember);
 
-    addMemberForm.addEventListener('submit', (e) => {
+    addMemberForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = document.getElementById('newMemberName').value.trim();
       const email = document.getElementById('newMemberEmail').value.trim();
       const department = document.getElementById('newMemberDepartment').value.trim();
       const role = document.getElementById('newMemberRole').value;
 
-      const created = DataStore.addMember({ name, email, department, role });
-      if (!created) {
-        showToast('A member with this email already exists!');
+      const result = await DataStore.addMemberAsync({ name, email, department, role });
+      if (result.error || !result.member) {
+        showToast(result.error || 'A member with this email already exists!');
         return;
       }
       closeAddMember();
       renderMembers();
-      showToast(`Member ${created.name} added successfully!`);
+      showToast(`Member ${result.member.name} added successfully!`);
     });
   }
 
-  refreshBtn.addEventListener('click', () => {
+  refreshBtn.addEventListener('click', async () => {
+    await DataStore.syncFromServer('admin');
     renderDashboard();
     renderNotifications();
     showToast('Dashboard data refreshed');
@@ -304,7 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
     settingSlaLow.value = settings.slaHoursLow || 48;
   }
 
-  function saveAllSettings(message) {
+  async function saveAllSettings(message) {
     const updated = {
       systemName: settingSystemName.value.trim(),
       supportEmail: settingSupportEmail.value.trim(),
@@ -315,20 +314,20 @@ document.addEventListener('DOMContentLoaded', () => {
       slaHoursMedium: Math.max(1, Number(settingSlaMed.value) || 24),
       slaHoursLow: Math.max(1, Number(settingSlaLow.value) || 48)
     };
-    DataStore.saveSettings(updated);
+    await DataStore.saveSettingsAsync(updated);
     brandTitle.textContent = updated.systemName;
     renderTickets();
     showToast(message || 'System settings updated successfully!');
   }
 
-  settingsForm.addEventListener('submit', (e) => {
+  settingsForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    saveAllSettings('System settings updated successfully!');
+    await saveAllSettings('System settings updated successfully!');
   });
 
   if (saveSlaBtn) {
-    saveSlaBtn.addEventListener('click', () => {
-      saveAllSettings('SLA targets saved and applied!');
+    saveSlaBtn.addEventListener('click', async () => {
+      await saveAllSettings('SLA targets saved and applied!');
     });
   }
 
@@ -805,13 +804,13 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // Send Reply from Admin Modal
-  function sendAdminReply() {
+  async function sendAdminReply() {
     if (!activeTicketId || !modalReplyInput) return;
     const text = modalReplyInput.value.trim();
     if (!text) return;
 
     const assignedTech = modalAssignSelect && modalAssignSelect.value !== 'Unassigned' ? modalAssignSelect.value : 'Support Team';
-    const updated = DataStore.addComment(activeTicketId, {
+    const updated = await DataStore.addCommentAsync(activeTicketId, {
       sender: assignedTech,
       role: 'admin',
       text
@@ -952,14 +951,15 @@ document.addEventListener('DOMContentLoaded', () => {
   modalCancelBtn.addEventListener('click', closeModal);
 
   // Update Status, Assignment & Note
-  modalSaveBtn.addEventListener('click', () => {
+  modalSaveBtn.addEventListener('click', async () => {
     if (!activeTicketId) return;
     const newStatus = modalStatusSelect.value;
     const adminNote = modalAdminNote ? modalAdminNote.value : '';
     const assignedTo = modalAssignSelect ? modalAssignSelect.value : undefined;
-    DataStore.updateTicketStatus(activeTicketId, newStatus, adminNote, assignedTo);
+    await DataStore.updateTicketStatusAsync(activeTicketId, newStatus, adminNote, assignedTo);
     const id = activeTicketId;
     closeModal();
+    await DataStore.syncFromServer('admin');
     renderDashboard();
     renderNotifications();
     const displayStatus = newStatus === 'In Progress' ? 'In Process' : newStatus;
@@ -968,12 +968,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Delete Ticket
   if (modalDeleteBtn) {
-    modalDeleteBtn.addEventListener('click', () => {
+    modalDeleteBtn.addEventListener('click', async () => {
       if (!activeTicketId) return;
       if (!confirm(`Are you sure you want to permanently delete ticket ${activeTicketId}?`)) return;
       const id = activeTicketId;
-      DataStore.deleteTicket(id);
+      await DataStore.deleteTicketAsync(id);
       closeModal();
+      await DataStore.syncFromServer('admin');
       renderDashboard();
       renderNotifications();
       showToast(`Ticket ${id} deleted.`);

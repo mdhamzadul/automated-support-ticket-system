@@ -7,3 +7,8 @@ SRS_AND_ERD.md
 .DS_Store
 Thumbs.db
 *.log
+
+# Node.js dependencies & environment
+node_modules/
+.env
+server/data/db.json

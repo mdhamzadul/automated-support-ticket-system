@@ -4,9 +4,14 @@ const STORAGE_KEYS = {
   MEMBERS: 'support_members_data',
   SETTINGS: 'support_system_settings',
   CURRENT_USER: 'support_current_user',
+  AUTH_TOKEN: 'support_auth_token',
   THEME: 'support_ui_theme',
   NOTIFICATIONS: 'support_notifications_data'
 };
+
+const API_BASE = (typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http'))
+  ? ''
+  : 'http://localhost:5000';
 
 // 48 hours in milliseconds (2 days)
 const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
@@ -738,7 +743,7 @@ const DataStore = {
     return members.find(m => m.email.toLowerCase() === email.trim().toLowerCase()) || null;
   },
 
-  addMember({ name, email, department, role }) {
+  addMember({ name, email, department, role, password }) {
     const members = this.getMembers();
     const exists = members.some(m => m.email.toLowerCase() === email.trim().toLowerCase());
     if (exists) return null;
@@ -751,12 +756,89 @@ const DataStore = {
       email: email.trim().toLowerCase(),
       department: department || 'General',
       role: role || 'Standard Member',
+      password: password || 'password123',
       status: 'Active',
       joinedAt
     };
     members.push(newMember);
     this.saveMembers(members);
     return newMember;
+  },
+
+  registerMember({ name, email, department, role, password }) {
+    const settings = this.getSettings();
+    if (settings && settings.allowMemberRegistration === false) {
+      return { error: 'Member self-registration is currently disabled by the administrator.' };
+    }
+    if (!name || name.trim().length < 2) {
+      return { error: 'Please enter your full name (at least 2 characters).' };
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      return { error: 'Please enter a valid email address.' };
+    }
+    if (!password || password.length < 6) {
+      return { error: 'Password must be at least 6 characters long.' };
+    }
+
+    const created = this.addMember({
+      name,
+      email,
+      department: department || 'General',
+      role: role || 'Standard Member',
+      password
+    });
+
+    if (!created) {
+      return { error: 'An account with this email already exists. Please sign in instead.' };
+    }
+
+    this.addNotification({
+      title: 'New Member Registered',
+      message: `${created.name} (${created.department}) registered a new member account.`,
+      ticketId: null,
+      targetRole: 'admin',
+      targetEmail: null
+    });
+
+    return { member: created };
+  },
+
+  authenticateUser(email, password, role) {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const effectiveRole = cleanEmail.includes('admin') ? 'admin' : (role || 'member');
+
+    if (effectiveRole === 'admin') {
+      if (cleanEmail !== 'admin@support.com' && cleanEmail !== 'admin') {
+        return { error: 'Invalid administrator email or username.' };
+      }
+      if (password !== 'admin123') {
+        return { error: 'Incorrect administrator password. (Demo: admin123)' };
+      }
+      return {
+        user: {
+          email: 'admin@support.com',
+          name: 'Administrator',
+          role: 'admin'
+        }
+      };
+    }
+
+    const member = this.findMemberByEmail(cleanEmail);
+    if (!member) {
+      return { error: 'No account found with this email. Please create an account first.' };
+    }
+    const expectedPassword = member.password || 'password123';
+    if (password !== expectedPassword) {
+      return { error: 'Incorrect password. Please try again.' };
+    }
+
+    return {
+      user: {
+        email: member.email,
+        name: member.name,
+        role: 'member'
+      }
+    };
   },
 
   // Settings
@@ -786,9 +868,315 @@ const DataStore = {
     localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
   },
 
+  getAuthToken() {
+    return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN) || '';
+  },
+
+  setAuthToken(token) {
+    if (token) {
+      localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+    }
+  },
+
   logout() {
     localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
     window.location.href = 'index.html';
+  },
+
+  // Backend REST API client with automatic localStorage fallback
+  backendOnline: false,
+
+  async apiRequest(endpoint, options = {}) {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    };
+    const token = this.getAuthToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers
+    });
+
+    const data = await res.json().catch(() => ({}));
+    this.backendOnline = true;
+    return { ok: res.ok, status: res.status, data };
+  },
+
+  async syncPublicInfo() {
+    try {
+      const { ok, data } = await this.apiRequest('/api/public-info');
+      if (ok && data) {
+        if (data.settings) this.saveSettings(data.settings);
+        if (Array.isArray(data.members)) this.saveMembers(data.members);
+        return true;
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    return false;
+  },
+
+  async syncFromServer(roleOverride, emailOverride) {
+    try {
+      const current = this.getCurrentUser();
+      const role = roleOverride || (current && current.role) || 'admin';
+      const email = emailOverride || (current && current.email) || '';
+      const qs = `?role=${encodeURIComponent(role)}&email=${encodeURIComponent(email)}`;
+      const { ok, data } = await this.apiRequest(`/api/sync${qs}`);
+      if (ok && data) {
+        if (data.settings) this.saveSettings(data.settings);
+        if (Array.isArray(data.members)) this.saveMembers(data.members);
+        if (Array.isArray(data.tickets)) {
+          if (role === 'member' && email) {
+            const existing = this.getTickets().filter(t => t.memberEmail.toLowerCase() !== email.toLowerCase());
+            this.saveTickets([...data.tickets, ...existing]);
+          } else {
+            this.saveTickets(data.tickets);
+          }
+        }
+        if (Array.isArray(data.notifications)) {
+          if (role === 'member' && email) {
+            const existingNotifs = this.getAllNotifications().filter(n => n.targetRole === 'admin');
+            this.saveNotifications([...data.notifications, ...existingNotifs]);
+          } else if (role === 'admin') {
+            const memberNotifs = this.getAllNotifications().filter(n => n.targetRole === 'member');
+            this.saveNotifications([...data.notifications, ...memberNotifs]);
+          } else {
+            this.saveNotifications(data.notifications);
+          }
+        }
+        return true;
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    return false;
+  },
+
+  async loginWithApi({ email, password, role, isQuickDemo }) {
+    try {
+      const { ok, data } = await this.apiRequest('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password, role, isQuickDemo: Boolean(isQuickDemo) })
+      });
+      if (!ok) {
+        return { error: data.error || 'Authentication failed.' };
+      }
+      this.setAuthToken(data.token);
+      this.setCurrentUser(data.user);
+      return { user: data.user };
+    } catch (e) {
+      this.backendOnline = false;
+      if (isQuickDemo) {
+        const cleanEmail = (email || '').trim().toLowerCase();
+        const effectiveRole = role === 'admin' ? 'admin' : 'member';
+        const matched = effectiveRole === 'member' ? this.findMemberByEmail(cleanEmail) : null;
+        const user = {
+          email: cleanEmail,
+          name: effectiveRole === 'admin' ? 'Administrator' : (matched ? matched.name : 'Member User'),
+          role: effectiveRole
+        };
+        this.setCurrentUser(user);
+        return { user };
+      }
+      const fallback = this.authenticateUser(email, password, role);
+      if (fallback.user) this.setCurrentUser(fallback.user);
+      return fallback;
+    }
+  },
+
+  async registerWithApi({ name, email, department, role, password }) {
+    try {
+      const { ok, data } = await this.apiRequest('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, department, role, password })
+      });
+      if (!ok) {
+        return { error: data.error || 'Registration failed.' };
+      }
+      this.setAuthToken(data.token);
+      this.setCurrentUser(data.user);
+      if (data.member) {
+        const members = this.getMembers().filter(m => m.email.toLowerCase() !== data.member.email.toLowerCase());
+        members.push(data.member);
+        this.saveMembers(members);
+      }
+      return { member: data.member, user: data.user };
+    } catch (e) {
+      this.backendOnline = false;
+      const fallback = this.registerMember({ name, email, department, role, password });
+      if (fallback.member) {
+        this.setCurrentUser({ email: fallback.member.email, name: fallback.member.name, role: 'member' });
+      }
+      return fallback;
+    }
+  },
+
+  async createTicketAsync(ticketPayload) {
+    try {
+      const { ok, data } = await this.apiRequest('/api/tickets', {
+        method: 'POST',
+        body: JSON.stringify(ticketPayload)
+      });
+      if (ok && data && data.ticket) {
+        const tickets = this.getTickets().filter(t => t.id !== data.ticket.id);
+        tickets.unshift(data.ticket);
+        this.saveTickets(tickets);
+        return data.ticket;
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    return this.createTicket(ticketPayload);
+  },
+
+  async updateTicketStatusAsync(ticketId, status, adminNote, assignedTo) {
+    try {
+      const { ok, data } = await this.apiRequest(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status, adminNote, assignedTo })
+      });
+      if (ok && data && data.ticket) {
+        const tickets = this.getTickets().map(t => (t.id === ticketId ? data.ticket : t));
+        this.saveTickets(tickets);
+        return data.ticket;
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    return this.updateTicketStatus(ticketId, status, adminNote, assignedTo);
+  },
+
+  async addCommentAsync(ticketId, commentPayload) {
+    try {
+      const { ok, data } = await this.apiRequest(`/api/tickets/${encodeURIComponent(ticketId)}/comments`, {
+        method: 'POST',
+        body: JSON.stringify(commentPayload)
+      });
+      if (ok && data && data.ticket) {
+        const tickets = this.getTickets().map(t => (t.id === ticketId ? data.ticket : t));
+        this.saveTickets(tickets);
+        return data.ticket;
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    return this.addComment(ticketId, commentPayload);
+  },
+
+  async reactivateTicketAsync(ticketId, reason) {
+    try {
+      const { ok, data } = await this.apiRequest(`/api/tickets/${encodeURIComponent(ticketId)}/reactivate`, {
+        method: 'POST',
+        body: JSON.stringify({ reason })
+      });
+      if (ok && data && data.ticket) {
+        const tickets = this.getTickets().map(t => (t.id === ticketId ? data.ticket : t));
+        this.saveTickets(tickets);
+        return data.ticket;
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    return this.reactivateTicket(ticketId, reason);
+  },
+
+  async addFeedbackAsync(ticketId, rating, comment) {
+    try {
+      const { ok, data } = await this.apiRequest(`/api/tickets/${encodeURIComponent(ticketId)}/feedback`, {
+        method: 'POST',
+        body: JSON.stringify({ rating, comment })
+      });
+      if (ok && data && data.ticket) {
+        const tickets = this.getTickets().map(t => (t.id === ticketId ? data.ticket : t));
+        this.saveTickets(tickets);
+        return data.ticket;
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    return this.addFeedback(ticketId, rating, comment);
+  },
+
+  async deleteTicketAsync(ticketId) {
+    try {
+      const { ok } = await this.apiRequest(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+        method: 'DELETE'
+      });
+      if (ok) {
+        this.deleteTicket(ticketId);
+        return true;
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    this.deleteTicket(ticketId);
+    return true;
+  },
+
+  async addMemberAsync(memberPayload) {
+    try {
+      const { ok, data } = await this.apiRequest('/api/members', {
+        method: 'POST',
+        body: JSON.stringify(memberPayload)
+      });
+      if (!ok) {
+        return { error: data.error || 'Failed to add member.' };
+      }
+      if (data && data.member) {
+        const members = this.getMembers().filter(m => m.email.toLowerCase() !== data.member.email.toLowerCase());
+        members.push(data.member);
+        this.saveMembers(members);
+        return { member: data.member };
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+    const created = this.addMember(memberPayload);
+    return created ? { member: created } : { error: 'A member with this email already exists!' };
+  },
+
+  async saveSettingsAsync(settings) {
+    this.saveSettings(settings);
+    try {
+      const { ok, data } = await this.apiRequest('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify(settings)
+      });
+      if (ok && data && data.settings) {
+        this.saveSettings(data.settings);
+      }
+    } catch (e) {
+      this.backendOnline = false;
+    }
+  },
+
+  async markNotificationsReadAsync(role, email, id) {
+    if (!id) {
+      this.markNotificationsRead(role, email);
+    } else {
+      const all = this.getAllNotifications();
+      const target = all.find(n => n.id === id);
+      if (target) {
+        target.read = true;
+        this.saveNotifications(all);
+      }
+    }
+    try {
+      await this.apiRequest('/api/notifications/read', {
+        method: 'POST',
+        body: JSON.stringify({ role, email, id })
+      });
+    } catch (e) {
+      this.backendOnline = false;
+    }
   },
 
   // Theme (Light / Dark)

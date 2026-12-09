@@ -47,8 +47,10 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
   - **Reopen Issue:** If a problem persists during the 48-hour grace period, members can reactivate the ticket straight back to `In Process`.
   - **5-Star Rating & Feedback:** Interactive star rating and comments synced directly to the Admin portal.
 
-### 4. 💾 Instant Cross-Tab Sync (`data.js`)
-- Powered by `localStorage` with `storage` event listeners so changes made in the Member tab reflect immediately in the Admin tab (and vice versa).
+### 4. 🛠️ Full-Stack Backend & Cross-Browser Persistence (`server.js`, `server/db.js`)
+- Powered by **Node.js + Express** REST API with persistent JSON file storage (`server/data/db.json`).
+- **Secure Authentication:** Password hashing with `crypto.scryptSync` + random salt and HMAC-SHA256 signed session tokens.
+- **Resilient Dual-Mode (`data.js`):** Connects automatically to the Express backend at `http://localhost:5000`, and falls back smoothly to `localStorage` if opened offline via `file://`.
 
 ---
 
@@ -56,15 +58,22 @@ An intuitive, responsive, and lightweight **Automated Support Ticket System** de
 
 ```text
 Automated Support Ticket System/
-├── index.html              # Login page with role-based routing & member picker
-├── style.css               # Styling for login interface (Light & Dark mode)
-├── script.js               # Login logic, member lookup & redirection
+├── server.js               # Node.js + Express REST API server & static host
+├── server/
+│   ├── db.js               # Persistent database manager, token signing & auto-close
+│   └── seed.js             # Initial seed data & scrypt password hashing helpers
+├── package.json            # Backend dependencies & npm scripts
+├── index.html              # Login page with role-based routing, auth validation & member picker
+├── register.html           # Member registration page with password strength meter
+├── style.css               # Styling for login & registration pages (Light & Dark mode)
+├── script.js               # Login logic, credential verification, remember-me & redirection
+├── register.js             # Registration logic, validation & auto-login to member portal
 ├── admin-dashboard.html    # Admin portal (Tickets, Charts, Notifications, Settings, SLA, Members)
 ├── admin.js                # Admin logic, Chart.js analytics, SLA, CSV export, Print & Audit trail
 ├── member-dashboard.html   # Member portal (Tickets, Smart Auto-Help, Notifications, attachments)
 ├── member.js               # Member logic, timeline, replies, smart suggestions, reopen & ratings
 ├── dashboard.css           # Shared responsive styling (Charts, Notifications, Timeline, Light & Dark mode)
-├── data.js                 # Central state manager, notifications, audit trail, auto-close & SLA engine
+├── data.js                 # Central API client & resilient localStorage fallback manager
 └── README.md               # Project documentation
 ```
 
@@ -72,11 +81,19 @@ Automated Support Ticket System/
 
 ## 💻 How to Run
 
-No build tools, Node.js, or backend servers are required!
+### Option 1: Full-Stack Backend Mode (Recommended)
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Start the Node.js + Express server:
+   ```bash
+   npm start
+   ```
+3. Open your browser at **[http://localhost:5000](http://localhost:5000)**.
 
-1. Clone or download this repository.
-2. Open [`index.html`](index.html) by double-clicking it in your browser (Chrome, Edge, Firefox, etc.).
-3. Choose **🛡️ Admin Portal** or select any of the 10 members and click **👤 Member Portal**.
+### Option 2: Offline / Static Preview Mode
+Open [`index.html`](index.html) directly in your browser (uses `localStorage` fallback automatically).
 
 ---
 

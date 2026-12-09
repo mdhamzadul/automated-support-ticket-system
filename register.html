@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account - Automated Support Ticket System</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="login-container auth-wide">
+    <div class="login-card">
+      <button type="button" id="themeToggleBtn" class="login-theme-btn" title="Switch Theme">🌙</button>
+      <div class="brand-header">
+        <div class="brand-icon">🎫</div>
+        <h1 id="brandTitle">Support Desk</h1>
+        <p>Create your member account to submit and track tickets</p>
+      </div>
+
+      <!-- Auth Navigation Tabs -->
+      <div class="auth-tabs" role="tablist">
+        <a href="index.html" class="auth-tab">Sign In</a>
+        <a href="register.html" class="auth-tab active">Create Account</a>
+      </div>
+
+      <div id="alertBox" class="alert-box" style="display: none;"></div>
+      <div id="registrationDisabledNotice" class="alert-box warning" style="display: none;">
+        ⚠️ Self-registration is currently disabled by the Administrator. Please contact support to get an account.
+      </div>
+
+      <form id="registerForm" autocomplete="on">
+        <div class="input-group">
+          <label for="regName">Full Name *</label>
+          <div class="input-wrapper">
+            <input
+              type="text"
+              id="regName"
+              name="name"
+              placeholder="e.g. Himel Khan"
+              required
+              autofocus
+            >
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label for="regEmail">Work Email Address *</label>
+          <div class="input-wrapper">
+            <input
+              type="email"
+              id="regEmail"
+              name="email"
+              placeholder="you@company.com"
+              required
+            >
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="input-group">
+            <label for="regDepartment">Department *</label>
+            <div class="input-wrapper">
+              <select id="regDepartment" required>
+                <option value="Engineering">Engineering</option>
+                <option value="DevOps & IT">DevOps &amp; IT</option>
+                <option value="Backend Engineering">Backend Engineering</option>
+                <option value="Product Design">Product Design</option>
+                <option value="Finance">Finance</option>
+                <option value="Operations">Operations</option>
+                <option value="Human Resources">Human Resources</option>
+                <option value="Sales & Growth">Sales &amp; Growth</option>
+                <option value="Customer Success">Customer Success</option>
+                <option value="Marketing">Marketing</option>
+                <option value="General">General</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="regRole">Account Role</label>
+            <div class="input-wrapper">
+              <select id="regRole">
+                <option value="Standard Member" selected>Standard Member</option>
+                <option value="Team Lead">Team Lead</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label for="regPassword">Password *</label>
+          <div class="input-wrapper">
+            <input
+              type="password"
+              id="regPassword"
+              name="password"
+              class="has-toggle"
+              placeholder="Minimum 6 characters"
+              minlength="6"
+              required
+            >
+            <button type="button" id="toggleRegPassword" class="toggle-password-btn" title="Show or hide password">
+              👁️
+            </button>
+          </div>
+          <div class="strength-meter" id="strengthMeter" style="display: none;">
+            <div class="strength-bar-track">
+              <div class="strength-bar-fill" id="strengthBarFill"></div>
+            </div>
+            <div class="strength-label">
+              <span>Password strength</span>
+              <strong id="strengthText">Weak</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label for="regConfirmPassword">Confirm Password *</label>
+          <div class="input-wrapper">
+            <input
+              type="password"
+              id="regConfirmPassword"
+              name="confirmPassword"
+              class="has-toggle"
+              placeholder="Re-enter your password"
+              minlength="6"
+              required
+            >
+            <button type="button" id="toggleRegConfirmPassword" class="toggle-password-btn" title="Show or hide password">
+              👁️
+            </button>
+          </div>
+        </div>
+
+        <div class="form-options">
+          <label class="checkbox-container">
+            <input type="checkbox" id="regTerms" required checked>
+            <span class="checkmark"></span>
+            I agree to the Support Desk Terms &amp; SLA Policy
+          </label>
+        </div>
+
+        <button type="submit" class="submit-btn" id="regSubmitBtn">Create Member Account</button>
+      </form>
+
+      <div class="auth-switch-prompt">
+        Already have an account? <a href="index.html">Sign in here</a>
+      </div>
+
+      <footer class="login-footer">
+        <p>Need help? <a href="#" id="contactSupportLink">Contact Support</a></p>
+      </footer>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="register.js"></script>
+</body>
+</html>

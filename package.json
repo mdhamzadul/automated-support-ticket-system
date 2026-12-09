@@ -1,0 +1,13 @@
+{
+  "name": "automated-support-ticket-system",
+  "version": "2.0.0",
+  "description": "Automated Support Ticket System with Node.js + Express REST Backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

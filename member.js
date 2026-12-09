@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   // Elements
   const activeTicketsList = document.getElementById('activeTicketsList');
   const olderTicketsTableBody = document.getElementById('olderTicketsTableBody');
@@ -85,6 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (themeToggleBtn) {
     themeToggleBtn.addEventListener('click', () => DataStore.toggleTheme());
   }
+  await DataStore.syncFromServer('member', memberEmail);
   initSettings();
   renderDashboard();
   initMemberNotifications();
@@ -97,13 +98,14 @@ document.addEventListener('DOMContentLoaded', () => {
     renderMemberNotifications();
   });
 
-  // Periodic check for auto-close updates
-  setInterval(() => {
-    DataStore.checkAutoClose();
+  // Periodic sync with backend & auto-close updates
+  setInterval(async () => {
     const activeEl = document.activeElement;
     if (activeEl && activeEl.classList && activeEl.classList.contains('member-reply-input')) {
       return;
     }
+    await DataStore.syncFromServer('member', memberEmail);
+    DataStore.checkAutoClose();
     renderDashboard();
     renderMemberNotifications();
   }, 15000);
@@ -150,8 +152,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (memberMarkReadBtn) {
-      memberMarkReadBtn.addEventListener('click', () => {
-        DataStore.markNotificationsRead('member', memberEmail);
+      memberMarkReadBtn.addEventListener('click', async () => {
+        await DataStore.markNotificationsReadAsync('member', memberEmail);
         renderMemberNotifications();
         showToast('All notifications marked as read.');
       });
@@ -186,14 +188,9 @@ document.addEventListener('DOMContentLoaded', () => {
     `).join('');
   }
 
-  window.handleMemberNotifClick = function(notifId, ticketId) {
-    const all = DataStore.getAllNotifications();
-    const target = all.find(item => item.id === notifId);
-    if (target) {
-      target.read = true;
-      DataStore.saveNotifications(all);
-      renderMemberNotifications();
-    }
+  window.handleMemberNotifClick = async function(notifId, ticketId) {
+    await DataStore.markNotificationsReadAsync('member', memberEmail, notifId);
+    renderMemberNotifications();
     if (memberNotifDropdown) memberNotifDropdown.classList.remove('show');
     if (ticketId) {
       switchTab('activeTicketsPane');
@@ -403,13 +400,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }).join('');
   }
 
-  window.sendMemberReply = function(ticketId) {
+  window.sendMemberReply = async function(ticketId) {
     const input = document.getElementById(`replyInput-${ticketId}`);
     if (!input) return;
     const text = input.value.trim();
     if (!text) return;
 
-    DataStore.addComment(ticketId, {
+    await DataStore.addCommentAsync(ticketId, {
       sender: memberName,
       role: 'member',
       text
@@ -669,7 +666,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Submit New Ticket
-  createTicketForm.addEventListener('submit', (e) => {
+  createTicketForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = ticketTitleInput.value.trim();
     const category = document.getElementById('ticketCategory').value;
@@ -678,7 +675,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!title || !description) return;
 
-    const newTicket = DataStore.createTicket({
+    const newTicket = await DataStore.createTicketAsync({
       title,
       category,
       priority,
@@ -737,14 +734,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  feedbackForm.addEventListener('submit', (e) => {
+  feedbackForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!activeFeedbackTicketId) return;
 
     const rating = selectedRatingInput.value;
     const comment = feedbackComments.value.trim();
 
-    DataStore.addFeedback(activeFeedbackTicketId, rating, comment);
+    await DataStore.addFeedbackAsync(activeFeedbackTicketId, rating, comment);
     closeFeedbackModal();
     renderDashboard();
     renderMemberNotifications();
@@ -771,12 +768,12 @@ document.addEventListener('DOMContentLoaded', () => {
   closeReactivateModalBtn.addEventListener('click', closeReactivateModal);
   cancelReactivateModalBtn.addEventListener('click', closeReactivateModal);
 
-  reactivateForm.addEventListener('submit', (e) => {
+  reactivateForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!activeReactivateTicketId) return;
 
     const reason = reactivateReason.value.trim();
-    DataStore.reactivateTicket(activeReactivateTicketId, reason);
+    await DataStore.reactivateTicketAsync(activeReactivateTicketId, reason);
     const id = activeReactivateTicketId;
     closeReactivateModal();
     renderDashboard();
