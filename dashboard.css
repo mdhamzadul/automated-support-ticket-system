@@ -486,12 +486,21 @@ table.data-table tbody tr:hover {
   flex-direction: column;
 }
 
+.modal-card > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .modal-header {
   padding: 18px 24px;
   border-bottom: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .modal-header h3 {
@@ -509,6 +518,8 @@ table.data-table tbody tr:hover {
 
 .modal-body {
   padding: 24px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -519,6 +530,7 @@ table.data-table tbody tr:hover {
   justify-content: flex-end;
   gap: 10px;
   background: #f8fafc;
+  flex-shrink: 0;
 }
 
 /* Form Styles */
