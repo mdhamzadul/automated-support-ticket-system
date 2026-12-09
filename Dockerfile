@@ -3,8 +3,9 @@ FROM node:22-alpine
 WORKDIR /app
 
 # Copy application source
-COPY package.json server.js api.js data.js script.js admin.js member.js ./
+COPY package.json server.js api.js data.js script.js admin.js member.js sw.js manifest.json icon.svg ./
 COPY index.html admin-dashboard.html member-dashboard.html style.css dashboard.css ./
+COPY vendor ./vendor
 COPY src ./src
 
 # Prepare persistent directories

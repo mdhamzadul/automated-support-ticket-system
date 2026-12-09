@@ -40,7 +40,8 @@ const PUBLIC_FILES = new Set([
   '/data.js',
   '/manifest.json',
   '/sw.js',
-  '/icon.svg'
+  '/icon.svg',
+  '/vendor/chart.umd.min.js'
 ]);
 
 function applySecurityHeaders(res, config) {

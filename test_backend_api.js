@@ -252,6 +252,8 @@ async function run() {
       homePage.headers.get('x-frame-options') === 'DENY',
       'Static pages served with nosniff and X-Frame-Options: DENY headers'
     );
+    const chartBundle = await fetch(`${baseUrl}/vendor/chart.umd.min.js`);
+    assert(chartBundle.status === 200 && (chartBundle.headers.get('content-type') || '').includes('javascript'), 'Self-hosted Chart.js bundle served with 200');
     const kbRes = await httpReq(baseUrl, '/api/kb?q=vpn', { cookie: alexCookie });
     assert(kbRes.status === 200 && kbRes.data.items.length >= 1, 'KB search endpoint returns matching articles');
     const sugRes = await httpReq(baseUrl, '/api/smart-suggestions?q=vpn', { cookie: alexCookie });

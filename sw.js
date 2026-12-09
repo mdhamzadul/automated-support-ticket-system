@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'support-desk-shell-v2';
+const CACHE_NAME = 'support-desk-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,7 @@ const SHELL_ASSETS = [
   '/dashboard.css',
   '/api.js',
   '/data.js',
+  '/vendor/chart.umd.min.js',
   '/manifest.json',
   '/icon.svg'
 ];
@@ -30,7 +31,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) {
+  if (
+    event.request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/uploads/')
+  ) {
     return;
   }
   event.respondWith(
