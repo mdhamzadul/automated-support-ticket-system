@@ -318,6 +318,14 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
 
       // SSE real-time events stream
       if (method === 'GET' && pathname === '/api/events') {
+        if (process.env.VERCEL) {
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform'
+          });
+          res.write('retry: 30000\nevent: connected\ndata: {"mode":"serverless"}\n\n');
+          return res.end();
+        }
         return sseService.addClient(res, user);
       }
 
