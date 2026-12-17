@@ -1,6 +1,16 @@
 # Automated Support Ticket System 🎫
 
-A full-stack, mobile-ready **Automated Support Ticket System** built on a **3-tier architecture** (zero-dependency Node.js REST API, normalized 3NF SQLite database, and responsive PWA portals). Designed for real-world IT & on-site support teams where users report issues directly from their phones, tickets automatically route to available engineers, every field visit and fix is permanently audited, and daily/monthly team workload is tracked automatically.
+### Why I Built This
+In real-world IT & on-site support teams, support engineers are constantly busy—yet because verbal/phone requests have no paper trail, users often walk up assuming staff are sitting idle (*"Why are you busy? Come fix this right now!"*), and there is no permanent record of **who worked on what, where the job was, what was fixed, or how long each task took**.
+
+This system solves that with a simple, end-to-end workflow:
+1. **Clients Submit Issues Directly:** Users log in from their phone or desktop, describe the problem (with **Location / Room**, **Device / Asset ID**, **Phone**, and optional camera photo), and submit. Tickets automatically route to available engineers.
+2. **1-Click Phone / Walk-in Quick Log:** When someone calls or walks up in person, support staff can immediately log a ticket on their behalf so zero work goes unrecorded.
+3. **Full Proof of Work & Time Tracking:** Every visit, status update, resolution summary, and **exact time taken** (plus daily/weekly/monthly per-technician workload & CSV reports) is permanently recorded.
+
+### 🌐 Live Demo (Try Everything Here)
+👉 **[https://automated-support-ticket-system.vercel.app](https://automated-support-ticket-system.vercel.app)**  
+*(Use the built-in **Admin Team** or **Members** quick-login switcher on the sign-in page to test both portals, field ticket creation, walk-in call logging, instant close, duration tracking, and analytics.)*
 
 ---
 
