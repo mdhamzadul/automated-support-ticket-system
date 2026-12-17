@@ -202,4 +202,21 @@ if (require.main === module) {
   process.on('SIGTERM', shutdown);
 }
 
-module.exports = { createApp };
+let cachedVercelApp = null;
+function vercelHandler(req, res) {
+  if (!cachedVercelApp) {
+    const isVercel = Boolean(process.env.VERCEL);
+    cachedVercelApp = createApp(isVercel ? {
+      dbPath: process.env.DB_PATH || '/tmp/support_desk.db',
+      uploadDir: process.env.UPLOAD_DIR || '/tmp/uploads',
+      trustProxy: true,
+      cookieSecure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : true,
+      enableDemoLogin: process.env.ENABLE_DEMO_LOGIN ? process.env.ENABLE_DEMO_LOGIN === 'true' : true,
+      seedDemoData: process.env.SEED_DEMO_DATA ? process.env.SEED_DEMO_DATA === 'true' : true
+    } : {});
+  }
+  return cachedVercelApp.requestHandler(req, res);
+}
+vercelHandler.createApp = createApp;
+
+module.exports = vercelHandler;
