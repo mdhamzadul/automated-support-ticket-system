@@ -494,8 +494,10 @@ async function run() {
     assert(
       instantCloseRes.status === 200 &&
       instantCloseRes.data.ticket.status === 'Closed' &&
-      instantCloseRes.data.ticket.resolutionSummary === 'Cleared jammed roller and restarted print spooler',
-      'Admin instantly closed ticket with resolutionSummary'
+      instantCloseRes.data.ticket.resolutionSummary === 'Cleared jammed roller and restarted print spooler' &&
+      Boolean(instantCloseRes.data.ticket.durationLabel) &&
+      instantCloseRes.data.ticket.durationIsFinal === true,
+      'Admin instantly closed ticket with resolutionSummary and final duration'
     );
 
     const todayStatsRes = await httpReq(baseUrl, '/api/stats?period=today', { cookie: adminCookie });
@@ -503,17 +505,20 @@ async function run() {
       todayStatsRes.status === 200 &&
       todayStatsRes.data.period === 'today' &&
       todayStatsRes.data.periodCreated >= 1 &&
-      todayStatsRes.data.periodResolved >= 1,
-      'Period stats (?period=today) returned today created and resolved counts'
+      todayStatsRes.data.periodResolved >= 1 &&
+      typeof todayStatsRes.data.avgResolutionLabel === 'string' &&
+      todayStatsRes.data.avgResolutionLabel !== '—',
+      'Period stats (?period=today) returned today created, resolved, and avgResolutionLabel'
     );
 
     const csvFieldRes = await httpReq(baseUrl, '/api/tickets/export/csv', { cookie: adminCookie });
     assert(
       csvFieldRes.status === 200 &&
+      csvFieldRes.data.includes('Resolved At,Time Taken') &&
       csvFieldRes.data.includes('3rd Floor, Room 305') &&
       csvFieldRes.data.includes('HP-LJ-305') &&
       csvFieldRes.data.includes('Cleared jammed roller and restarted print spooler'),
-      'CSV export includes Location, Asset Tag, and Resolution Summary'
+      'CSV export includes Location, Asset Tag, Time Taken, and Resolution Summary'
     );
   } finally {
     await app.close();

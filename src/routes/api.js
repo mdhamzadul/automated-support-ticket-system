@@ -365,13 +365,14 @@ function createApiHandler({ db, config, ticketService, uploadService, sseService
           page: 1,
           limit: 200
         });
-        const headers = ['Ticket ID', 'Title', 'Category', 'Priority', 'Status', 'Location', 'Asset Tag', 'Contact Phone', 'Assigned To', 'Requester', 'Email', 'Created', 'Updated', 'Admin Note', 'Resolution Summary'];
+        const headers = ['Ticket ID', 'Title', 'Category', 'Priority', 'Status', 'Location', 'Asset Tag', 'Contact Phone', 'Assigned To', 'Requester', 'Email', 'Created', 'Resolved At', 'Time Taken', 'Updated', 'Admin Note', 'Resolution Summary'];
         const rows = result.items.map(t => [
           t.id, t.title, t.category, t.priority,
           t.status === 'In Progress' ? 'In Process' : t.status,
           t.location || '', t.assetTag || '', t.contactPhone || '',
           t.assignedTo || 'Unassigned', t.memberName, t.memberEmail,
-          t.createdAt, t.updatedAt, t.adminNote || '', t.resolutionSummary || ''
+          t.createdAt, t.resolvedAt || t.closedAt || '', t.durationLabel || '',
+          t.updatedAt, t.adminNote || '', t.resolutionSummary || ''
         ].map(escapeCsvCell).join(','));
         const csv = [headers.join(','), ...rows].join('\n');
         res.writeHead(200, {

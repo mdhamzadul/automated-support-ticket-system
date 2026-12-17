@@ -550,7 +550,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (periodSummaryBadge) {
       const labels = { all: 'All Time', today: 'Today', week: 'Last 7 Days', month: 'Last 30 Days' };
       const label = labels[stats.period || 'all'] || 'All Time';
-      periodSummaryBadge.textContent = `${label}: ${stats.periodCreated ?? stats.total} created • ${stats.periodResolved ?? (stats.resolved + stats.closed)} finished`;
+      const avgPart = stats.avgResolutionLabel && stats.avgResolutionLabel !== '—' ? ` • Avg Time: ${stats.avgResolutionLabel}` : '';
+      periodSummaryBadge.textContent = `${label}: ${stats.periodCreated ?? stats.total} created • ${stats.periodResolved ?? (stats.resolved + stats.closed)} finished${avgPart}`;
     }
     if (avgRatingEl) {
       avgRatingEl.textContent = stats.reviewCount > 0 ? `${stats.avgRating.toFixed(1)} ★` : 'No ratings yet';
@@ -720,7 +721,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td style="font-size:12.5px;">${escapeHtml(ticket.assignedTo || 'Unassigned')}</td>
           <td><span class="${priorityClass}">${escapeHtml(ticket.priority)}</span></td>
           <td>${statusHtml}</td>
-          <td style="font-size:12px; color:#64748b;">${escapeHtml(ticket.createdAt)}</td>
+          <td style="font-size:12px; color:#64748b;">
+            <div>${escapeHtml(ticket.createdAt)}</div>
+            ${ticket.durationLabel ? `<div style="font-size:11px; color:${ticket.durationIsFinal ? '#059669' : '#d97706'}; font-weight:600; margin-top:2px;">⏱️ ${ticket.durationIsFinal ? 'Solved in' : 'Elapsed'}: ${escapeHtml(ticket.durationLabel)}</div>` : ''}
+          </td>
           <td>${feedbackHtml}</td>
           <td>
             <button class="action-btn manage-ticket-btn" data-ticket-id="${escapeHtml(ticket.id)}">Manage</button>
@@ -943,6 +947,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (ticket.contactPhone) {
         parts.push(`<a href="tel:${escapeHtml(ticket.contactPhone)}" class="ticket-tag-pill" style="text-decoration:none; color:var(--primary); font-weight:600;">📞 ${escapeHtml(ticket.contactPhone)}</a>`);
       }
+      if (ticket.durationLabel) {
+        parts.push(`<span class="ticket-tag-pill" style="color:${ticket.durationIsFinal ? '#059669' : '#d97706'}; font-weight:600;">⏱️ ${ticket.durationIsFinal ? 'Solved in' : 'Elapsed'}: ${escapeHtml(ticket.durationLabel)}</span>`);
+      }
       if (parts.length) {
         modalTicketFieldInfo.innerHTML = parts.join('');
         modalFieldInfoGroup.style.display = 'block';
@@ -1118,6 +1125,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div><strong>Requester:</strong> ${escapeHtml(ticket.memberName)} (${escapeHtml(ticket.memberEmail)})</div>
           <div><strong>Assigned To:</strong> ${escapeHtml(ticket.assignedTo || 'Unassigned')}</div>
           ${ticket.location ? `<div><strong>Location:</strong> ${escapeHtml(ticket.location)}</div>` : ''}
+          ${ticket.durationLabel ? `<div><strong>${ticket.durationIsFinal ? 'Time Taken' : 'Elapsed Time'}:</strong> ${escapeHtml(ticket.durationLabel)}</div>` : ''}
           ${ticket.assetTag ? `<div><strong>Device / Asset:</strong> ${escapeHtml(ticket.assetTag)}</div>` : ''}
           ${ticket.contactPhone ? `<div><strong>Contact Phone:</strong> ${escapeHtml(ticket.contactPhone)}</div>` : ''}
           <div><strong>Created At:</strong> ${escapeHtml(ticket.createdAt)}</div>

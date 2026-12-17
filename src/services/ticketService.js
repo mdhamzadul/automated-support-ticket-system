@@ -387,6 +387,36 @@ class TicketService {
     return `${minutes}m left`;
   }
 
+  formatDurationMs(diffMs) {
+    const ms = Math.max(0, Number(diffMs) || 0);
+    if (ms < 60000) return '< 1m';
+    const totalMins = Math.floor(ms / 60000);
+    if (totalMins < 60) return `${totalMins}m`;
+    if (totalMins < 1440) {
+      const hours = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+    }
+    const days = Math.floor(totalMins / 1440);
+    const hours = Math.floor((totalMins % 1440) / 60);
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  }
+
+  computeDuration(ticketRow) {
+    const createdMs = new Date(ticketRow.created_at_iso || (ticketRow.created_at || '').replace(' ', 'T')).getTime();
+    if (Number.isNaN(createdMs)) return null;
+    const isFinal = ticketRow.status === 'Resolved' || ticketRow.status === 'Closed';
+    const endIso = isFinal ? (ticketRow.resolved_at || ticketRow.closed_at) : null;
+    const endMs = endIso ? new Date(endIso).getTime() : Date.now();
+    if (Number.isNaN(endMs)) return null;
+    const diffMs = Math.max(0, endMs - createdMs);
+    return {
+      minutes: Math.round(diffMs / 60000),
+      label: this.formatDurationMs(diffMs),
+      isFinal
+    };
+  }
+
   hydrateTicket(row, isStaffUser, settings) {
     let tags = [];
     try {
@@ -445,6 +475,8 @@ class TicketService {
       ? `${row.assigned_name} (${row.assigned_designation})`
       : 'Unassigned';
 
+    const duration = this.computeDuration(row);
+
     return {
       id: row.ticket_id,
       title: row.title,
@@ -479,7 +511,10 @@ class TicketService {
       } : null,
       auditTrail,
       slaStatus: this.computeSlaStatus(row, settings),
-      remainingAutoClose: this.computeRemainingAutoClose(row)
+      remainingAutoClose: this.computeRemainingAutoClose(row),
+      durationMinutes: duration ? duration.minutes : null,
+      durationLabel: duration ? duration.label : '',
+      durationIsFinal: duration ? duration.isFinal : false
     };
   }
 
@@ -1181,10 +1216,42 @@ class TicketService {
 
     const total = Object.values(statusMap).reduce((sum, n) => sum + n, 0);
 
+    const durationRows = periodCutoffIso
+      ? this.db.prepare(`
+          SELECT created_at_iso, COALESCE(resolved_at, closed_at) AS end_iso
+          FROM tickets
+          WHERE status IN ('Resolved', 'Closed')
+            AND created_at_iso IS NOT NULL
+            AND COALESCE(resolved_at, closed_at) IS NOT NULL
+            AND COALESCE(closed_at, resolved_at, created_at_iso) >= ?
+        `).all(periodCutoffIso)
+      : this.db.prepare(`
+          SELECT created_at_iso, COALESCE(resolved_at, closed_at) AS end_iso
+          FROM tickets
+          WHERE status IN ('Resolved', 'Closed')
+            AND created_at_iso IS NOT NULL
+            AND COALESCE(resolved_at, closed_at) IS NOT NULL
+        `).all();
+
+    let durationSumMs = 0;
+    let durationCount = 0;
+    for (const dr of durationRows) {
+      const startMs = new Date(dr.created_at_iso).getTime();
+      const endMs = new Date(dr.end_iso).getTime();
+      if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs >= startMs) {
+        durationSumMs += (endMs - startMs);
+        durationCount += 1;
+      }
+    }
+    const avgResolutionMinutes = durationCount > 0 ? Math.round((durationSumMs / durationCount) / 60000) : null;
+    const avgResolutionLabel = durationCount > 0 ? this.formatDurationMs(durationSumMs / durationCount) : '—';
+
     return {
       period: cleanPeriod,
       periodCreated: Number(periodCreatedCount || 0),
       periodResolved: Number(periodResolvedCount || 0),
+      avgResolutionMinutes,
+      avgResolutionLabel,
       pending: statusMap['Pending'] || 0,
       inProgress: statusMap['In Progress'] || 0,
       resolved: statusMap['Resolved'] || 0,
