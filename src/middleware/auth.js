@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const { generateToken, hashToken } = require('../utils/security');
 
 const SESSION_COOKIE_NAME = 'sd_session';
@@ -35,11 +36,41 @@ function buildSessionCookie(token, maxAgeSeconds, secure) {
   return parts.join('; ');
 }
 
+function signStatelessToken(userId, expiresAtMs, secret) {
+  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: expiresAtMs }), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  return `v1.${payload}.${sig}`;
+}
+
+function verifyStatelessToken(token, secret) {
+  if (typeof token !== 'string' || !token.startsWith('v1.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [, payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed || !Number.isFinite(parsed.uid) || !Number.isFinite(parsed.exp)) return null;
+    if (parsed.exp <= Date.now()) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 function createSession(db, userId, config) {
-  const token = generateToken(32);
-  const tokenHash = hashToken(token, config.sessionSecret);
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + config.sessionTtlMs).toISOString();
+  const expiresAtMs = now.getTime() + config.sessionTtlMs;
+  const token = config.statelessSessionFallback
+    ? signStatelessToken(userId, expiresAtMs, config.sessionSecret)
+    : generateToken(32);
+  const tokenHash = hashToken(token, config.sessionSecret);
+  const expiresAt = new Date(expiresAtMs).toISOString();
 
   db.prepare(`
     INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
@@ -76,7 +107,39 @@ function getAuthenticatedUser(req, db, config) {
     WHERE s.token_hash = ?
   `).get(tokenHash);
 
-  if (!row) return null;
+  if (!row) {
+    if (config.statelessSessionFallback) {
+      const verified = verifyStatelessToken(token, config.sessionSecret);
+      if (verified) {
+        const userRow = db.prepare(`
+          SELECT u.user_id, u.code, u.full_name, u.email, u.designation, u.specialty,
+                 u.avatar, u.color, u.bg, u.status,
+                 r.role_name, d.dept_name
+          FROM users u
+          JOIN roles r ON r.role_id = u.role_id
+          JOIN departments d ON d.dept_id = u.dept_id
+          WHERE u.user_id = ? AND u.status = 'Active'
+        `).get(verified.uid);
+        if (userRow) {
+          return {
+            userId: userRow.user_id,
+            code: userRow.code,
+            name: userRow.full_name,
+            email: userRow.email,
+            roleName: userRow.role_name,
+            role: userRow.role_name === 'Admin' || userRow.role_name === 'Team Lead' ? 'admin' : 'member',
+            title: userRow.designation,
+            department: userRow.dept_name,
+            specialty: userRow.specialty,
+            avatar: userRow.avatar,
+            color: userRow.color,
+            bg: userRow.bg
+          };
+        }
+      }
+    }
+    return null;
+  }
   if (new Date(row.expires_at).getTime() <= Date.now() || row.status !== 'Active') {
     db.prepare('DELETE FROM sessions WHERE session_id = ?').run(row.session_id);
     return null;

@@ -212,7 +212,8 @@ function vercelHandler(req, res) {
       trustProxy: true,
       cookieSecure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : true,
       enableDemoLogin: process.env.ENABLE_DEMO_LOGIN ? process.env.ENABLE_DEMO_LOGIN === 'true' : true,
-      seedDemoData: process.env.SEED_DEMO_DATA ? process.env.SEED_DEMO_DATA === 'true' : true
+      seedDemoData: process.env.SEED_DEMO_DATA ? process.env.SEED_DEMO_DATA === 'true' : true,
+      statelessSessionFallback: true
     } : {});
   }
   return cachedVercelApp.requestHandler(req, res);
