@@ -80,7 +80,7 @@ function createApp(overrides = {}) {
     emailService
   });
 
-  const server = http.createServer(async (req, res) => {
+  const requestHandler = async (req, res) => {
     try {
       applySecurityHeaders(res, config);
 
@@ -150,7 +150,9 @@ function createApp(overrides = {}) {
         res.end(JSON.stringify({ error: 'Internal server error.' }));
       }
     }
-  });
+  };
+
+  const server = http.createServer(requestHandler);
 
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
@@ -158,6 +160,7 @@ function createApp(overrides = {}) {
 
   return {
     server,
+    requestHandler,
     db,
     config,
     ticketService,
