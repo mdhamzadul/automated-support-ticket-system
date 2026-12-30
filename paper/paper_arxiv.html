@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>TicketFlow: A Lightweight 3-Tier Automated Support Ticket System for Field-Ready IT Operations</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm; }
+  body {
+    font-family: "Times New Roman", Georgia, serif;
+    color: #111;
+    font-size: 11pt;
+    line-height: 1.48;
+    margin: 0;
+  }
+  .title {
+    text-align: center;
+    font-size: 16pt;
+    font-weight: bold;
+    margin-bottom: 8px;
+  }
+  .authors {
+    text-align: center;
+    font-size: 11pt;
+    margin-bottom: 4px;
+  }
+  .affiliation {
+    text-align: center;
+    font-size: 9.5pt;
+    color: #444;
+    margin-bottom: 14px;
+  }
+  .abstract {
+    margin: 0 14px 12px 14px;
+    font-size: 10pt;
+    text-align: justify;
+  }
+  .abstract strong {
+    display: block;
+    text-align: center;
+    margin-bottom: 4px;
+    font-size: 10.5pt;
+  }
+  .keywords {
+    margin: 0 14px 16px 14px;
+    font-size: 9.8pt;
+  }
+  h2 {
+    font-size: 12.5pt;
+    margin: 14px 0 6px 0;
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 2px;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-size: 11pt;
+    margin: 10px 0 4px 0;
+    page-break-after: avoid;
+  }
+  p {
+    margin: 0 0 8px 0;
+    text-align: justify;
+  }
+  ul, ol {
+    margin: 4px 0 8px 20px;
+    padding: 0;
+  }
+  li {
+    margin-bottom: 4px;
+    text-align: justify;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 12px 0;
+    font-size: 9.5pt;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #444;
+    padding: 5px 7px;
+    text-align: left;
+  }
+  th {
+    background: #f2f2f2;
+  }
+  caption, .cap {
+    font-size: 9.5pt;
+    font-weight: bold;
+    text-align: center;
+    margin-bottom: 4px;
+  }
+  .eq {
+    text-align: center;
+    font-style: italic;
+    margin: 8px 0;
+  }
+  code {
+    font-family: Consolas, monospace;
+    font-size: 9.2pt;
+    background: #f6f6f6;
+    padding: 1px 3px;
+  }
+  .refs p {
+    font-size: 9.8pt;
+    padding-left: 20px;
+    text-indent: -20px;
+    margin-bottom: 5px;
+  }
+</style>
+</head>
+<body>
+
+  <div class="title">TicketFlow: A Lightweight 3-Tier Automated Support Ticket System for Field-Ready IT Operations</div>
+  <div class="authors">Md Hamzadul Islam<sup>1</sup> and MD. Deloyer Hossain<sup>1</sup></div>
+  <div class="affiliation">
+    <sup>1</sup>Department of Computer Science and Engineering, Northern University Bangladesh<br>
+    Contact: mdhamzadulislam397@gmail.com | December 2026
+  </div>
+
+  <div class="abstract">
+    <strong>Abstract</strong>
+    In many small-to-medium organizations and university IT departments, support requests arrive through informal channels such as phone calls, instant messages, or in-person walk-ins. Because these interactions lack a structured audit trail, support staff often face undocumented workload, missing location or device context, and no verifiable record of resolution duration. This paper presents <em>TicketFlow</em>, a lightweight, full-stack Automated Support Ticket System built on a 3-tier architecture using a zero-dependency Node.js REST API, a normalized Third Normal Form (3NF) SQLite relational database, and a responsive Progressive Web App (PWA) frontend. The system supports self-service ticket submission, staff-assisted phone/walk-in quick logging, deterministic multi-strategy auto-assignment (least workload, round-robin, and category specialization), Role-Based Access Control (RBAC) with server-side isolation of private staff notes, automated SLA escalation, 48-hour post-resolution verification, and per-ticket duration tracking. Functional correctness and security boundaries are verified through an automated suite of 87 tests (30 unit tests and 57 full-stack API, database, and security tests), all passing. We also candidly discuss system limitations, including the absence of a longitudinal live-organization user study and the constraints of single-node SQLite in serverless environments.
+  </div>
+
+  <div class="keywords">
+    <strong>Keywords:</strong> Automated Support Ticket System, Helpdesk Workflow, Role-Based Access Control, Relational Database Normalization, Service Level Agreement, Progressive Web App.
+  </div>
+
+  <h2>1. Introduction</h2>
+  <p>Internal IT and technical support teams in universities and small-to-medium enterprises (SMBs) frequently manage a mix of software, hardware, network, and account-access incidents. When requests are communicated verbally, by telephone, or through scattered chat messages, three operational problems arise: (1) requests are delayed or forgotten without status visibility; (2) on-site technicians lack structured context such as room/floor location, device/asset identifiers, and requester phone numbers; and (3) teams have no permanent record of how much time each task required or how workload is distributed across staff.</p>
+  <p>Commercial helpdesk platforms (such as Zendesk, Freshdesk, and Jira Service Management) address enterprise ticketing at scale, but often introduce licensing costs, configuration overhead, and external infrastructure dependencies that are disproportionate for small internal teams. Conversely, minimal CRUD prototypes typically omit security boundaries, audit trails, SLA tracking, and field-support context.</p>
+  <p>To bridge this gap, we designed and implemented <em>TicketFlow</em>, a self-contained, 3-tier web application written in Node.js (&ge; 22.5.0) with zero external npm dependencies. Rather than replacing human judgment with complex machine-learning pipelines that require large labeled datasets, TicketFlow focuses on deterministic workflow automation, strict privacy isolation, and field-ready operational logging.</p>
+
+  <h2>2. Related Work</h2>
+  <p>Research on automated helpdesk systems spans relational data modeling, access control, and automated ticket routing. Codd [1] established the relational model of data, demonstrating how normalized schemas eliminate update anomalies and preserve referential integrity across linked entities—principles directly applicable to ticketing systems where users, roles, tickets, comments, and audit logs interact.</p>
+  <p>Access control in multi-role organizational software is commonly structured using Role-Based Access Control (RBAC). Sandhu et al. [2] formalized RBAC models in which permissions are associated with roles rather than individual users, simplifying administration and enforcing least-privilege boundaries. In support desks, RBAC is critical because staff members require internal collaboration notes that must remain invisible to end-user requesters.</p>
+  <p>A substantial body of recent literature applies machine learning and natural language processing to automated ticket classification and assignment. Mandal et al. [3] presented an end-to-end automated helpdesk email ticket assignment system combining text classification with a business rule engine, evaluated on over 700,000 enterprise emails across 428 resolver groups. Similarly, Ramya et al. [4] benchmarked ensemble classifiers (Bagging, Boosting, and Voting) to categorize unstructured IT service desk tickets and reduce misrouting.</p>
+  <p><strong>Research Gap Addressed:</strong> While ML-based approaches [3, 4] are effective for large enterprises with hundreds of thousands of historical tickets, small organizations and campus IT units rarely possess labeled corpora or MLOps infrastructure. TicketFlow addresses this practical gap by providing a zero-dependency, deterministic routing and field-logging architecture that operates immediately upon deployment without training data.</p>
+
+  <h2>3. Methodology and System Architecture</h2>
+  <p>TicketFlow follows a 3-tier architecture separating presentation, application logic, and relational storage (Table 1).</p>
+
+  <div class="cap">Table 1: 3-Tier System Architecture of TicketFlow</div>
+  <table>
+    <thead>
+      <tr><th>Tier</th><th>Components</th><th>Responsibilities</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Presentation</td><td>HTML5, CSS3, Vanilla JS, PWA</td><td>Login, Member &amp; Admin portals, camera upload, charts</td></tr>
+      <tr><td>Application</td><td>Node.js HTTP server, REST API</td><td>Auth, RBAC, routing engine, SLA worker, SSE, SMTP</td></tr>
+      <tr><td>Data</td><td>SQLite (<code>node:sqlite</code>), 3NF schema</td><td>Persistent relational storage, migrations, sessions</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3.1 Normalized 3NF Relational Schema</h3>
+  <p>The database schema (<code>src/db/schema.sql</code>) is normalized to Third Normal Form (3NF) across 12 tables: <code>roles</code>, <code>departments</code>, <code>users</code>, <code>categories</code>, <code>tickets</code>, <code>ticket_comments</code>, <code>ticket_feedback</code>, <code>audit_logs</code>, <code>notifications</code>, <code>system_settings</code>, <code>sessions</code>, and <code>password_resets</code>, tracked via <code>schema_migrations</code>. Separating <code>roles</code>, <code>departments</code>, and <code>categories</code> into lookup tables eliminates string duplication and ensures referential integrity via foreign keys.</p>
+
+  <h3>3.2 Deterministic Auto-Assignment Strategies</h3>
+  <p>Upon ticket creation, the routing engine selects an active staff member using one of three configurable strategies:</p>
+  <ol>
+    <li><strong>Load Balancing (Least Workload):</strong> Counts active tickets (<code>Pending</code> or <code>In Progress</code>) per administrator and assigns the incoming ticket to the engineer with the minimum active load:
+      <div class="eq">a* = arg min<sub>a &isin; A_active</sub> |{ t &isin; T_active : assigned_to(t) = a }|</div>
+    </li>
+    <li><strong>Round-Robin:</strong> Cycles sequentially across active administrators using a persisted index in <code>system_settings</code>.</li>
+    <li><strong>Domain Specialization:</strong> Maps ticket categories (<code>Network</code>, <code>Hardware</code>, <code>Software</code>, <code>Account &amp; Access</code>, <code>Billing</code>) to designated specialists.</li>
+  </ol>
+
+  <h3>3.3 Ticket Lifecycle, SLA, and Duration Tracking</h3>
+  <p>Tickets progress through four states: <code>Pending</code> &rarr; <code>In Progress</code> &rarr; <code>Resolved</code> &rarr; <code>Closed</code>. A background worker (<code>src/jobs/slaWorker.js</code>) periodically checks active tickets against priority-specific SLA thresholds and escalates overdue tickets to <code>Urgent</code>. Resolved tickets enter a 48-hour verification window during which the requester can reopen the issue; otherwise, the worker automatically transitions the ticket to <code>Closed</code>. Staff may also close a ticket immediately on-site with a recorded <code>resolution_summary</code>. For every ticket, the service computes elapsed or final resolution duration from <code>created_at_iso</code> to <code>resolved_at</code> (or <code>closed_at</code>).</p>
+
+  <h2>4. Implementation</h2>
+  <p>The backend is implemented in Node.js (&ge; 22.5.0) using built-in <code>node:http</code>, <code>node:sqlite</code>, and <code>node:crypto</code> modules, requiring no third-party runtime packages.</p>
+  <ul>
+    <li><strong>Authentication and Security:</strong> Passwords are hashed per user with <code>scrypt</code> and random salts. Sessions use <code>HttpOnly; SameSite=Lax</code> cookies backed by SHA-256 token hashes in SQLite. API endpoints enforce CSRF origin checks, sliding-window authentication rate limiting, security headers (<code>nosniff</code>, <code>X-Frame-Options: DENY</code>, CSP), and magic-byte validation for image uploads (&le; 2 MB).</li>
+    <li><strong>RBAC and Privacy Isolation:</strong> Following RBAC principles [2], members can only read and reply to their own tickets. Staff-only internal notes (<code>is_private = 1</code>) in <code>ticket_comments</code> and <code>audit_logs</code> are filtered out in SQL queries before any response is serialized for non-staff users.</li>
+    <li><strong>Field-Support Workflow:</strong> Both the member portal and the admin <em>Quick Log Walk-in / Phone Call</em> modal capture <code>location</code>, <code>assetTag</code>, and <code>contactPhone</code> (rendered as clickable <code>tel:</code> links). Analytics endpoints (<code>/api/stats?period=today|week|month|all</code>) aggregate per-technician active/resolved counts and average resolution duration, while <code>/api/tickets/export/csv</code> produces formula-safe CSV reports.</li>
+  </ul>
+
+  <h2>5. Results and Discussion</h2>
+  <p>Because TicketFlow has not yet undergone a multi-week field trial in a live organization, we evaluate the system strictly on verified software engineering evidence: automated testing and deployment verification.</p>
+
+  <div class="cap">Table 2: Summary of Automated Verification Suites</div>
+  <table>
+    <thead>
+      <tr><th>Test Suite</th><th>Scope</th><th>Passed</th><th>Failed</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>test_enterprise_features.js</code></td><td>Routing, private notes, KB, backup, SLA</td><td>30</td><td>0</td></tr>
+      <tr><td><code>test_backend_api.js</code></td><td>Auth, RBAC, uploads, worker, CSRF, field stats</td><td>57</td><td>0</td></tr>
+      <tr><td><strong>Total</strong></td><td><strong>Full-stack unit &amp; integration</strong></td><td><strong>87</strong></td><td><strong>0</strong></td></tr>
+    </tbody>
+  </table>
+
+  <p>All 87 automated tests pass after the final code revision (Table 2). Suite 2 and Suite 4 of <code>test_backend_api.js</code> confirm that member requests return <code>403 Forbidden</code> on administrative endpoints and never receive <code>is_private</code> notes or internal audit entries. Suite 7 confirms cross-origin <code>POST</code> rejection (<code>403</code>), immediate session revocation upon account deactivation, orphan attachment cleanup upon ticket deletion, and real socket-level SMTP delivery. Suite 8 verifies walk-in/phone call logging, instant closure with resolution summaries, period-filtered statistics, and CSV export formatting.</p>
+  <p>The application is packaged with a <code>Dockerfile</code> and <code>docker-compose.yml</code> for persistent on-premise deployment and adapted for serverless demonstration on Vercel. During serverless testing, we observed that standard SQLite session lookups fail across stateless function instances and long-lived SSE connections (<code>/api/events</code>) time out at 300 seconds; we resolved this for demo mode using an HMAC-signed stateless session fallback and a short-lived serverless SSE response.</p>
+
+  <h2>6. Limitations</h2>
+  <ol>
+    <li><strong>No Longitudinal User Study:</strong> The system has not been evaluated in an active organization over time; therefore, claims regarding real-world reductions in ticket resolution time or user frustration remain unmeasured.</li>
+    <li><strong>Single-Node Storage:</strong> Using embedded SQLite limits write concurrency and horizontal scaling across multiple server instances. In serverless deployments (e.g., Vercel <code>/tmp</code>), database state is ephemeral.</li>
+    <li><strong>Rule-Based Routing:</strong> Category selection relies on the requester or staff member rather than automated NLP classification of unstructured text.</li>
+    <li><strong>Single-Tenant Scope:</strong> The schema models a single organization and does not provide multi-tenant data isolation.</li>
+  </ol>
+
+  <h2>7. Future Work</h2>
+  <p>Future iterations will focus on: (1) conducting a controlled field study in a campus IT department to measure resolution-time and satisfaction impacts; (2) adding an optional PostgreSQL adapter for multi-instance cloud deployments; and (3) integrating lightweight text classification (building on [4]) to suggest or auto-select ticket categories from free-text descriptions.</p>
+
+  <h2>8. Conclusion</h2>
+  <p>We presented <em>TicketFlow</em>, a lightweight, 3-tier Automated Support Ticket System designed to bring structured accountability, RBAC privacy isolation, SLA tracking, and field-support context to small and medium IT teams without external runtime dependencies. Verified by 87 passing automated tests across unit, API, database, and security suites, the system provides a reproducible foundation for both on-premise Docker deployment and further empirical field evaluation.</p>
+
+  <h2>References</h2>
+  <div class="refs">
+    <p>[1] Codd, E. F. (1970). A Relational Model of Data for Large Shared Data Banks. <em>Communications of the ACM</em>, 13(6), 377–387. DOI: 10.1145/362384.362685.</p>
+    <p>[2] Sandhu, R. S., Coyne, E. J., Feinstein, H. L., &amp; Youman, C. E. (1996). Role-Based Access Control Models. <em>IEEE Computer</em>, 29(2), 38–47. DOI: 10.1109/2.485845.</p>
+    <p>[3] Mandal, A., Malhotra, N., Agarwal, S., Ray, A., &amp; Sridhara, G. (2018). Cognitive System to Achieve Human-Level Accuracy in Automated Assignment of Helpdesk Email Tickets. <em>arXiv:1808.02636</em>.</p>
+    <p>[4] Ramya, C., Paramesh, S. P., &amp; Shreedhara, K. S. (2021). Classifying the Unstructured IT Service Desk Tickets Using Ensemble of Classifiers. <em>arXiv:2103.15822</em>.</p>
+  </div>
+
+</body>
+</html>
